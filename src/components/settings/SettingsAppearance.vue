@@ -76,16 +76,19 @@ watch(
   },
 )
 
-const modernPlatformHint = computed(() => (
-  appPlatform.value === 'mac'
-    ? 'macOS 原生 Vibrancy 毛玻璃侧栏与矢量图标'
-    : 'Windows 11 Fluent 2 分层画布与 Mica 材质'
-))
+const modernPlatformHint = computed(() => {
+  if (appPlatform.value === 'mac') {
+    return nativeLiquidGlassActive.value
+      ? 'macOS 原生液态玻璃侧栏与矢量图标'
+      : 'macOS 原生 Vibrancy 毛玻璃侧栏与矢量图标'
+  }
+  return 'Windows 11 Fluent 2 分层画布与 Mica 材质'
+})
 
-const uiModes: Array<{ value: AppUiMode; label: string; hint: string }> = [
+const uiModes = computed<Array<{ value: AppUiMode; label: string; hint: string }>>(() => [
   { value: 'modern', label: '现代版', hint: modernPlatformHint.value },
   { value: 'classic', label: '经典版', hint: '保留熟悉的旧版布局与图标风格' },
-]
+])
 
 const themeModes: Array<{ value: AppThemeMode; label: string; hint: string }> = [
   { value: 'system', label: '跟随系统', hint: '随系统浅深色自动切换' },

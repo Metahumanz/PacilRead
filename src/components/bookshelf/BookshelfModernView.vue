@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import BookCover from '../common/BookCover.vue'
 import AppIcon from '../common/AppIcon.vue'
 import AnchoredMenu, { type AnchoredMenuItem } from '../common/AnchoredMenu.vue'
@@ -233,6 +233,17 @@ defineExpose({
     searchInputRef.value?.select()
   },
 })
+
+const handleBatchDialogKeydown = (e: KeyboardEvent) => {
+  if (!showBatchClassification.value || e.key !== 'Escape') return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  e.stopPropagation()
+  if (!batchWorking.value) closeBatchClassification()
+}
+
+onMounted(() => window.addEventListener('keydown', handleBatchDialogKeydown, true))
+onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown, true))
 </script>
 
 <template>
@@ -390,109 +401,111 @@ defineExpose({
     />
 
     <!-- Batch Classification Modal -->
-    <Transition name="fade">
-      <div v-if="showBatchClassification" class="fixed inset-0 app-modal-backdrop z-[120] flex items-center justify-center p-6" @click="closeBatchClassification" @wheel.stop>
-        <div class="app-card app-card-strong w-full max-w-[440px] p-5 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="modern-classification-title" @click.stop>
-          <div class="flex items-start justify-between gap-4 mb-4">
-            <div>
-              <h3 id="modern-classification-title" class="text-[16px] font-semibold app-title">批量分类</h3>
-              <p class="mt-0.5 text-[12px] app-muted">将应用到已选的 {{ selectedCount }} 本书</p>
-            </div>
-            <button type="button" class="app-icon-button w-7 h-7 flex items-center justify-center" :disabled="batchWorking" @click="closeBatchClassification">
-              <AppIcon name="x" :size="15" />
-            </button>
-          </div>
-
-          <div v-if="classificationStep === 'actions'" class="grid gap-2">
-            <button type="button" class="app-button px-3.5 py-2.5 text-left text-[13px] flex items-center justify-between" @click="chooseClassificationAction('addTags')">
-              <span>添加标签</span>
-              <AppIcon name="chevron-right" :size="14" class="opacity-50" />
-            </button>
-            <button type="button" class="app-button px-3.5 py-2.5 text-left text-[13px] flex items-center justify-between" @click="chooseClassificationAction('removeTags')">
-              <span>移除标签</span>
-              <AppIcon name="chevron-right" :size="14" class="opacity-50" />
-            </button>
-            <button type="button" class="app-button px-3.5 py-2.5 text-left text-[13px] flex items-center justify-between" @click="chooseClassificationAction('setSeries')">
-              <span>设置系列</span>
-              <AppIcon name="chevron-right" :size="14" class="opacity-50" />
-            </button>
-            <button
-              v-if="selectedBooksSeriesList.length > 0"
-              type="button"
-              class="app-button px-3.5 py-2.5 text-left text-[13px] flex items-center justify-between"
-              @click="chooseClassificationAction('clearSpecificSeries')"
-            >
-              <span>清除指定系列</span>
-              <AppIcon name="chevron-right" :size="14" class="opacity-50" />
-            </button>
-            <button type="button" class="app-button px-3.5 py-2.5 text-left text-[13px] flex items-center justify-between" @click="chooseClassificationAction('clearSeries')">
-              <span>清除全部所选书籍系列</span>
-              <AppIcon name="chevron-right" :size="14" class="opacity-50" />
-            </button>
-            <button type="button" class="app-button px-3.5 py-2.5 text-left text-[13px] flex items-center justify-between" @click="chooseClassificationAction('setStatus')">
-              <span>设置阅读状态</span>
-              <AppIcon name="chevron-right" :size="14" class="opacity-50" />
-            </button>
-          </div>
-
-          <div v-else-if="classificationStep === 'input'" class="grid gap-3">
-            <label class="text-[12px] font-medium app-subtitle">{{ classificationAction === 'setSeries' ? '系列名称' : '标签，用逗号分隔' }}</label>
-            <input
-              v-model="classificationValue"
-              class="app-input w-full px-3 py-2 text-[13px]"
-              autofocus
-              :placeholder="classificationAction === 'setSeries' ? '输入系列名称' : '例如：科幻, 长篇'"
-              @keydown.enter="submitClassificationInput"
-            />
-            <ExistingTagSuggestionRow
-              v-if="classificationAction === 'addTags' || classificationAction === 'removeTags'"
-              :tag-counts="tagCounts"
-              :raw-tags-text="classificationValue"
-              @toggle="handleBatchSuggestionToggle"
-            />
-            <p v-if="classificationError" class="text-[12px] app-danger-text">{{ classificationError }}</p>
-            <div class="flex justify-end gap-2 mt-1">
-              <button type="button" class="app-button px-3.5 py-1.5 text-[12.5px]" :disabled="batchWorking" @click="classificationStep = 'actions'">返回</button>
-              <button type="button" class="app-button app-button-primary px-3.5 py-1.5 text-[12.5px]" :disabled="batchWorking" @click="submitClassificationInput">{{ batchWorking ? '处理中…' : '确定' }}</button>
-            </div>
-          </div>
-
-          <div v-else-if="classificationStep === 'clearSeries'" class="grid gap-3">
-            <label class="text-[12px] font-medium app-subtitle">选择要从已选书籍中清除的系列</label>
-            <div class="flex flex-wrap gap-2">
-              <button
-                v-for="series in selectedBooksSeriesList"
-                :key="series"
-                type="button"
-                class="app-chip px-3 py-1.5 text-[12px]"
-                :class="{ 'is-active': selectedClearSeries.includes(series) }"
-                @click="toggleBatchClearSeries(series)"
-              >
-                {{ series }}
+    <Teleport to="body">
+      <Transition name="fade">
+        <div v-if="showBatchClassification" class="fixed inset-0 app-modal-backdrop z-[210] flex items-center justify-center p-6" @click="closeBatchClassification" @wheel.stop>
+          <div class="modern-dialog-card w-full max-w-[440px] p-5 text-[var(--app-text)]" role="dialog" aria-modal="true" aria-labelledby="modern-classification-title" @click.stop>
+            <div class="flex items-start justify-between gap-4 mb-4">
+              <div>
+                <h3 id="modern-classification-title" class="text-[16px] font-semibold app-title">批量分类</h3>
+                <p class="mt-0.5 text-[12px] app-muted">将应用到已选的 {{ selectedCount }} 本书</p>
+              </div>
+              <button type="button" class="modern-dialog-close" :disabled="batchWorking" aria-label="关闭弹窗" @click="closeBatchClassification">
+                <AppIcon name="x" :size="15" />
               </button>
             </div>
-            <p v-if="classificationError" class="text-[12px] app-danger-text">{{ classificationError }}</p>
-            <div class="flex justify-end gap-2 mt-1">
-              <button type="button" class="app-button px-3.5 py-1.5 text-[12.5px]" :disabled="batchWorking" @click="classificationStep = 'actions'">返回</button>
-              <button type="button" class="app-button app-button-primary px-3.5 py-1.5 text-[12.5px]" :disabled="batchWorking" @click="submitClearSpecificSeries">{{ batchWorking ? '处理中…' : '清除所选系列' }}</button>
-            </div>
-          </div>
 
-          <div v-else class="grid gap-3">
-            <label class="text-[12px] font-medium app-subtitle">阅读状态</label>
-            <div class="grid grid-cols-3 gap-2">
-              <button type="button" class="app-button py-2.5 text-[12.5px]" :disabled="batchWorking" @click="submitClassificationStatus('unread')">未读</button>
-              <button type="button" class="app-button py-2.5 text-[12.5px]" :disabled="batchWorking" @click="submitClassificationStatus('reading')">阅读中</button>
-              <button type="button" class="app-button py-2.5 text-[12.5px]" :disabled="batchWorking" @click="submitClassificationStatus('finished')">已读完</button>
+            <div v-if="classificationStep === 'actions'" class="grid gap-2">
+              <button type="button" class="app-button modern-ctrl-md px-3.5 text-left text-[13px] justify-between" @click="chooseClassificationAction('addTags')">
+                <span>添加标签</span>
+                <AppIcon name="chevron-right" :size="14" class="opacity-50" />
+              </button>
+              <button type="button" class="app-button modern-ctrl-md px-3.5 text-left text-[13px] justify-between" @click="chooseClassificationAction('removeTags')">
+                <span>移除标签</span>
+                <AppIcon name="chevron-right" :size="14" class="opacity-50" />
+              </button>
+              <button type="button" class="app-button modern-ctrl-md px-3.5 text-left text-[13px] justify-between" @click="chooseClassificationAction('setSeries')">
+                <span>设置系列</span>
+                <AppIcon name="chevron-right" :size="14" class="opacity-50" />
+              </button>
+              <button
+                v-if="selectedBooksSeriesList.length > 0"
+                type="button"
+                class="app-button modern-ctrl-md px-3.5 text-left text-[13px] justify-between"
+                @click="chooseClassificationAction('clearSpecificSeries')"
+              >
+                <span>清除指定系列</span>
+                <AppIcon name="chevron-right" :size="14" class="opacity-50" />
+              </button>
+              <button type="button" class="app-button modern-ctrl-md px-3.5 text-left text-[13px] justify-between" @click="chooseClassificationAction('clearSeries')">
+                <span>清除全部所选书籍系列</span>
+                <AppIcon name="chevron-right" :size="14" class="opacity-50" />
+              </button>
+              <button type="button" class="app-button modern-ctrl-md px-3.5 text-left text-[13px] justify-between" @click="chooseClassificationAction('setStatus')">
+                <span>设置阅读状态</span>
+                <AppIcon name="chevron-right" :size="14" class="opacity-50" />
+              </button>
             </div>
-            <p v-if="classificationError" class="text-[12px] app-danger-text">{{ classificationError }}</p>
-            <div class="flex justify-end gap-2 mt-1">
-              <button type="button" class="app-button px-3.5 py-1.5 text-[12.5px]" :disabled="batchWorking" @click="classificationStep = 'actions'">返回</button>
+
+            <div v-else-if="classificationStep === 'input'" class="grid gap-3">
+              <label class="text-[12px] font-medium app-subtitle">{{ classificationAction === 'setSeries' ? '系列名称' : '标签，用逗号分隔' }}</label>
+              <input
+                v-model="classificationValue"
+                class="app-input modern-ctrl-md w-full px-3 text-[13px]"
+                autofocus
+                :placeholder="classificationAction === 'setSeries' ? '输入系列名称' : '例如：科幻, 长篇'"
+                @keydown.enter="submitClassificationInput"
+              />
+              <ExistingTagSuggestionRow
+                v-if="classificationAction === 'addTags' || classificationAction === 'removeTags'"
+                :tag-counts="tagCounts"
+                :raw-tags-text="classificationValue"
+                @toggle="handleBatchSuggestionToggle"
+              />
+              <p v-if="classificationError" class="text-[12px] app-danger-text">{{ classificationError }}</p>
+              <div class="flex justify-end gap-2 mt-1">
+                <button type="button" class="app-button modern-ctrl-md px-3.5 text-[12.5px] justify-center" :disabled="batchWorking" @click="classificationStep = 'actions'">返回</button>
+                <button type="button" class="app-button app-button-primary modern-ctrl-md px-3.5 text-[12.5px] justify-center" :disabled="batchWorking" @click="submitClassificationInput">{{ batchWorking ? '处理中…' : '确定' }}</button>
+              </div>
+            </div>
+
+            <div v-else-if="classificationStep === 'clearSeries'" class="grid gap-3">
+              <label class="text-[12px] font-medium app-subtitle">选择要从已选书籍中清除的系列</label>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="series in selectedBooksSeriesList"
+                  :key="series"
+                  type="button"
+                  class="app-chip px-3 py-1.5 text-[12px]"
+                  :class="{ 'is-active': selectedClearSeries.includes(series) }"
+                  @click="toggleBatchClearSeries(series)"
+                >
+                  {{ series }}
+                </button>
+              </div>
+              <p v-if="classificationError" class="text-[12px] app-danger-text">{{ classificationError }}</p>
+              <div class="flex justify-end gap-2 mt-1">
+                <button type="button" class="app-button modern-ctrl-md px-3.5 text-[12.5px] justify-center" :disabled="batchWorking" @click="classificationStep = 'actions'">返回</button>
+                <button type="button" class="app-button app-button-primary modern-ctrl-md px-3.5 text-[12.5px] justify-center" :disabled="batchWorking" @click="submitClearSpecificSeries">{{ batchWorking ? '处理中…' : '清除所选系列' }}</button>
+              </div>
+            </div>
+
+            <div v-else class="grid gap-3">
+              <label class="text-[12px] font-medium app-subtitle">阅读状态</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" class="app-button modern-ctrl-md justify-center text-[12.5px]" :disabled="batchWorking" @click="submitClassificationStatus('unread')">未读</button>
+                <button type="button" class="app-button modern-ctrl-md justify-center text-[12.5px]" :disabled="batchWorking" @click="submitClassificationStatus('reading')">阅读中</button>
+                <button type="button" class="app-button modern-ctrl-md justify-center text-[12.5px]" :disabled="batchWorking" @click="submitClassificationStatus('finished')">已读完</button>
+              </div>
+              <p v-if="classificationError" class="text-[12px] app-danger-text">{{ classificationError }}</p>
+              <div class="flex justify-end gap-2 mt-1">
+                <button type="button" class="app-button modern-ctrl-md px-3.5 text-[12.5px] justify-center" :disabled="batchWorking" @click="classificationStep = 'actions'">返回</button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </Transition>
+      </Transition>
+    </Teleport>
 
     <!-- Loading / Empty States -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-32 gap-4">
@@ -531,7 +544,7 @@ defineExpose({
     <div
       v-if="!loading && filteredBooks.length > 0 && viewMode === 'grid'"
       class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5"
-      :class="managementMode ? 'pb-6' : 'pb-10'"
+      :class="managementMode ? 'pb-12 md:pb-6' : 'pb-28 md:pb-10'"
     >
       <div
         v-for="book in filteredBooks"
@@ -678,7 +691,7 @@ defineExpose({
     <div
       v-if="!loading && filteredBooks.length > 0 && viewMode === 'list'"
       class="flex flex-col gap-2"
-      :class="managementMode ? 'pb-6' : 'pb-10'"
+      :class="managementMode ? 'pb-12 md:pb-6' : 'pb-28 md:pb-10'"
     >
       <div
         v-for="book in filteredBooks"

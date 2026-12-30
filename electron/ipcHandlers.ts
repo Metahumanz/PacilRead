@@ -21,7 +21,7 @@ import {
   rememberUserSelectedPath,
 } from './ipcGuards'
 import { getCurrentDisplayRefreshRate, getMainWindow, setNativeThemeSource, setWinBackgroundMaterial } from './appWindow'
-import { getPlatformGlassInfo } from './macosGlass'
+import { getPlatformGlassInfo, setNativeLiquidGlassVisible } from './macosGlass'
 import { isPortableBuild } from './runtime'
 import {
   backupIdentityMigration,
@@ -195,6 +195,9 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('win:setNativeTheme', (_, mode: unknown) => setNativeThemeSource(mode))
   ipcMain.handle('win:setBackgroundMaterial', (_, material: unknown) => setWinBackgroundMaterial(material))
   ipcMain.handle('win:getPlatformGlassInfo', () => getPlatformGlassInfo())
+  ipcMain.handle('win:setNativeGlassVisible', (_, visible: unknown) => (
+    setNativeLiquidGlassVisible(getMainWindow(), Boolean(visible))
+  ))
   
   ipcMain.handle('font:getSystemFonts', async () => {
     if (process.platform !== 'win32') return []

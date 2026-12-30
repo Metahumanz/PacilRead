@@ -280,11 +280,11 @@ const handleGlobalKeydown = (e: KeyboardEvent) => {
   }
 
   if (e.key === 'Escape') {
-    if (e.defaultPrevented || document.querySelector('[role="menu"]')) {
-      return
-    }
     if (showQuitConfirm.value) {
       window.electronAPI.app.quit()
+      return
+    }
+    if (e.defaultPrevented || document.querySelector('[role="menu"], [role="dialog"][aria-modal="true"]')) {
       return
     }
     if (currentView.value === 'settings') {
@@ -385,6 +385,14 @@ onUnmounted(() => {
 watch([readingTimeTrackingEnabled, readingTimeStatsHidden], () => {
   refreshHomeAvailability()
 })
+
+watch(
+  () => currentView.value === 'reader',
+  (inReader) => {
+    window.electronAPI?.win?.setNativeGlassVisible?.(!inReader)?.catch(() => {})
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -399,18 +407,31 @@ watch([readingTimeTrackingEnabled, readingTimeStatsHidden], () => {
     <AppConfirmDialog />
 
     <!-- Quit Confirmation Modal -->
-    <Transition name="fade">
-      <div v-if="showQuitConfirm" class="fixed inset-0 app-modal-backdrop z-[200] flex items-center justify-center p-6" @click.self="cancelQuit">
-        <div class="app-card app-card-strong p-6 max-w-sm w-full text-center">
-          <h3 class="text-[18px] font-semibold mb-2 app-title">退出阅读器</h3>
-          <p class="text-[13px] app-muted mb-6">确定要退出 PacilRead 吗？</p>
-          <div class="flex gap-3">
-            <button @click="cancelQuit" class="app-button flex-1 py-2 text-[13px]">取消</button>
-            <button @click="confirmQuit" class="app-button app-button-danger flex-1 py-2 text-[13px]">退出 (ESC/Enter)</button>
+    <Teleport to="body">
+      <Transition name="fade">
+        <div v-if="showQuitConfirm" class="fixed inset-0 app-modal-backdrop z-[245] flex items-center justify-center p-6" @click.self="cancelQuit">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="quit-confirm-title"
+            :class="appUiMode === 'modern' ? 'modern-dialog-card p-6 max-w-sm w-full text-center text-[var(--app-text)]' : 'app-card app-card-strong p-6 max-w-sm w-full text-center'"
+          >
+            <h3 id="quit-confirm-title" class="text-[18px] font-semibold mb-2 app-title">退出阅读器</h3>
+            <p class="text-[13px] app-muted mb-6">确定要退出 PacilRead 吗？</p>
+            <div class="flex gap-3">
+              <button @click="cancelQuit" class="app-button flex-1 text-[13px]" :class="appUiMode === 'modern' ? 'modern-ctrl-md justify-center' : 'py-2'">取消</button>
+              <button
+                @click="confirmQuit"
+                class="app-button flex-1 text-[13px]"
+                :class="appUiMode === 'modern' ? 'modern-danger-solid modern-ctrl-md justify-center' : 'app-button-danger py-2'"
+              >
+                退出 (ESC/Enter)
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-    </Transition>
+      </Transition>
+    </Teleport>
 
     <Transition name="fade" mode="out-in">
       <!-- Wait for initial settings resolution to avoid shell/theme flash on startup -->

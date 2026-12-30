@@ -598,18 +598,25 @@ watch(showImageExportDialog, (shown) => {
           class="fixed inset-0 app-modal-backdrop z-[1000] flex items-center justify-center p-6"
           @click.self="closeImageExportDialog"
         >
-          <div class="app-card app-card-strong w-full max-w-[1240px] max-h-[calc(100vh-3rem)] overflow-y-auto p-6">
+          <div
+            class="w-full max-w-[1240px] max-h-[calc(100vh-3rem)] overflow-y-auto p-6 text-[var(--app-text)]"
+            :class="isModern ? 'modern-dialog-card' : 'app-card app-card-strong'"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="image-export-dialog-title"
+          >
             <div class="flex items-start justify-between gap-4 mb-6">
               <div>
-                <h3 class="app-title text-[18px] font-semibold">
+                <h3 id="image-export-dialog-title" class="app-title text-[18px] font-semibold">
                   {{ imageExportDialogTitle }}
                 </h3>
                 <p class="app-muted text-[12px] mt-1">横屏 1920 x 1080 PNG</p>
               </div>
               <button
                 type="button"
-                class="app-icon-button w-9 h-9 flex items-center justify-center text-[18px]"
+                :class="isModern ? 'modern-dialog-close' : 'app-icon-button w-9 h-9 flex items-center justify-center text-[18px]'"
                 :disabled="exporting"
+                aria-label="关闭弹窗"
                 @click="closeImageExportDialog"
               >
                 <AppIcon v-if="isModern" name="x" :size="16" />
@@ -700,7 +707,8 @@ watch(showImageExportDialog, (shown) => {
             <div class="flex gap-3 mt-7">
               <button
                 type="button"
-                class="app-button flex-1 py-2.5 text-[13px] disabled:opacity-50"
+                class="app-button flex-1 text-[13px] disabled:opacity-50"
+                :class="isModern ? 'modern-ctrl-md justify-center' : 'py-2.5'"
                 :disabled="exporting"
                 @click="closeImageExportDialog"
               >
@@ -708,7 +716,8 @@ watch(showImageExportDialog, (shown) => {
               </button>
               <button
                 type="button"
-                class="app-button app-button-primary flex-1 py-2.5 text-[13px] disabled:opacity-50"
+                class="app-button app-button-primary flex-1 text-[13px] disabled:opacity-50"
+                :class="isModern ? 'modern-ctrl-md justify-center' : 'py-2.5'"
                 :disabled="exporting"
                 @click="exportReportImage"
               >

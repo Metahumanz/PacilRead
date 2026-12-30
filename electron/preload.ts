@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setNativeTheme: (mode: 'system' | 'light' | 'dark') => ipcRenderer.invoke('win:setNativeTheme', mode),
     setBackgroundMaterial: (material: 'mica' | 'tabbed' | 'acrylic' | 'none') => ipcRenderer.invoke('win:setBackgroundMaterial', material),
     getPlatformGlassInfo: () => ipcRenderer.invoke('win:getPlatformGlassInfo'),
+    setNativeGlassVisible: (visible: boolean) => ipcRenderer.invoke('win:setNativeGlassVisible', visible),
     onMaximized: (cb: (val: boolean) => void) => {
       const listener = (_: unknown, val: boolean) => cb(val)
       ipcRenderer.on('win:isMaximized', listener)

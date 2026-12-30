@@ -291,12 +291,64 @@ napi_value UpdateAppearance(napi_env env, napi_callback_info info) {
   return result;
 }
 
+napi_value SetGlassVisible(napi_env env, napi_callback_info info) {
+  size_t argc = 2;
+  napi_value argv[2] = {nullptr, nullptr};
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+
+  napi_value falseVal;
+  napi_get_boolean(env, false, &falseVal);
+
+  if (GetGlassEffectViewClass() == nil || argc < 2) {
+    return falseVal;
+  }
+
+  bool visible = true;
+  if (napi_get_value_bool(env, argv[1], &visible) != napi_ok) {
+    return falseVal;
+  }
+
+  __block NSWindow *window = nil;
+  __block NSView *contentView = nil;
+  if (!ExtractWindowAndContentView(env, argv[0], &window, &contentView)) {
+    return falseVal;
+  }
+
+  __block bool updated = false;
+  RunOnMainSync(^{
+    @autoreleasepool {
+      NSView *glassView = FindExistingGlassView(contentView);
+      if (glassView != nil) {
+        if (!visible) {
+          [glassView setHidden:YES];
+          if (window != nil) {
+            [window setOpaque:YES];
+            [window setBackgroundColor:[NSColor windowBackgroundColor]];
+          }
+        } else {
+          if (window != nil) {
+            [window setOpaque:NO];
+            [window setBackgroundColor:[NSColor clearColor]];
+          }
+          [glassView setHidden:NO];
+        }
+        updated = true;
+      }
+    }
+  });
+
+  napi_value result;
+  napi_get_boolean(env, updated, &result);
+  return result;
+}
+
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor props[] = {
       {"isSupported", nullptr, IsSupported, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"getStatus", nullptr, GetStatus, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"applyToWindow", nullptr, ApplyToWindow, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"updateAppearance", nullptr, UpdateAppearance, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"setGlassVisible", nullptr, SetGlassVisible, nullptr, nullptr, nullptr, napi_default, nullptr},
   };
   napi_define_properties(env, exports, sizeof(props) / sizeof(props[0]), props);
   return exports;

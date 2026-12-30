@@ -9,6 +9,7 @@ interface MacosLiquidGlassAddon {
   getStatus(): { supported: boolean; className: string; osVersion: string }
   applyToWindow(handleBuffer: Buffer, options?: { dark?: boolean; cornerRadius?: number; style?: 'regular' | 'clear' }): boolean
   updateAppearance(handleBuffer: Buffer, dark: boolean): boolean
+  setGlassVisible?(handleBuffer: Buffer, visible: boolean): boolean
 }
 
 let cachedAddon: MacosLiquidGlassAddon | null | undefined
@@ -83,6 +84,20 @@ export function updateNativeLiquidGlassAppearance(win: BrowserWindow, dark: bool
     const addon = loadMacosGlassAddon()
     if (!addon) return false
     return Boolean(addon.updateAppearance(win.getNativeWindowHandle(), dark))
+  } catch {
+    return false
+  }
+}
+
+export function setNativeLiquidGlassVisible(win: BrowserWindow | null, visible: boolean): boolean {
+  if (process.platform !== 'darwin' || !nativeLiquidGlassActive || !win || win.isDestroyed()) {
+    return false
+  }
+
+  try {
+    const addon = loadMacosGlassAddon()
+    if (!addon || typeof addon.setGlassVisible !== 'function') return false
+    return Boolean(addon.setGlassVisible(win.getNativeWindowHandle(), visible))
   } catch {
     return false
   }

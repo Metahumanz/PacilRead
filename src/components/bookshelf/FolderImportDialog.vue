@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { UseBookshelfReturn } from '../../composables/useBookshelf'
+import { useAppTheme } from '../../composables/useAppTheme'
 import AppIcon from '../common/AppIcon.vue'
 
 const props = defineProps<{
   bookshelf: UseBookshelfReturn
 }>()
+
+const { appUiMode } = useAppTheme()
+const isModern = computed(() => appUiMode.value === 'modern')
 
 const {
   showFolderImport,
@@ -84,38 +88,52 @@ const startImport = () => {
     skipDuplicates: skipDuplicates.value,
   })
 }
+
+const handleKeydown = (e: KeyboardEvent) => {
+  if (!showFolderImport.value || e.key !== 'Escape') return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  e.stopPropagation()
+  if (!folderImportRunning.value) closeFolderImport()
+}
+
+onMounted(() => window.addEventListener('keydown', handleKeydown, true))
+onUnmounted(() => window.removeEventListener('keydown', handleKeydown, true))
 </script>
 
 <template>
-  <Transition name="fade">
-    <div
-      v-if="showFolderImport"
-      class="fixed inset-0 app-modal-backdrop z-[150] flex items-center justify-center p-6"
-      @click.self="closeFolderImport"
-      @wheel.stop
-    >
+  <Teleport to="body">
+    <Transition name="fade">
       <div
-        class="app-card app-card-strong w-full max-w-2xl p-5 shadow-2xl max-h-[88vh] flex flex-col"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="folder-import-title"
+        v-if="showFolderImport"
+        class="fixed inset-0 app-modal-backdrop z-[210] flex items-center justify-center p-6"
+        @click.self="closeFolderImport"
+        @wheel.stop
       >
-        <div class="flex items-start justify-between gap-4 mb-3">
-          <div class="min-w-0">
-            <h3 id="folder-import-title" class="text-[16px] font-semibold app-title">文件夹批量导入</h3>
-            <p class="text-[12px] app-muted mt-0.5 truncate" :title="folderImportRoot">
-              {{ folderImportRoot }}
-            </p>
+        <div
+          class="w-full max-w-2xl p-5 max-h-[88vh] flex flex-col text-[var(--app-text)]"
+          :class="isModern ? 'modern-dialog-card' : 'app-card app-card-strong shadow-2xl'"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="folder-import-title"
+        >
+          <div class="flex items-start justify-between gap-4 mb-3">
+            <div class="min-w-0">
+              <h3 id="folder-import-title" class="text-[16px] font-semibold app-title">文件夹批量导入</h3>
+              <p class="text-[12px] app-muted mt-0.5 truncate" :title="folderImportRoot">
+                {{ folderImportRoot }}
+              </p>
+            </div>
+            <button
+              type="button"
+              :class="isModern ? 'modern-dialog-close' : 'app-icon-button w-7 h-7 flex items-center justify-center shrink-0'"
+              :disabled="folderImportRunning"
+              aria-label="关闭弹窗"
+              @click="closeFolderImport"
+            >
+              <AppIcon name="x" :size="15" />
+            </button>
           </div>
-          <button
-            type="button"
-            class="app-icon-button w-7 h-7 flex items-center justify-center shrink-0"
-            :disabled="folderImportRunning"
-            @click="closeFolderImport"
-          >
-            <AppIcon name="x" :size="15" />
-          </button>
-        </div>
 
         <!-- Options -->
         <div class="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3 rounded-xl bg-[var(--app-surface-secondary)] mb-3">
@@ -234,7 +252,8 @@ const startImport = () => {
           <div class="flex items-center gap-2">
             <button
               type="button"
-              class="app-button px-4 py-1.5 text-[13px]"
+              class="app-button px-4 text-[13px]"
+              :class="isModern ? 'modern-ctrl-md justify-center' : 'py-1.5'"
               :disabled="folderImportRunning"
               @click="closeFolderImport"
             >
@@ -244,7 +263,8 @@ const startImport = () => {
               v-if="folderImportFinished && !folderImportRunning && folderImportFailedItems.length > 0"
               type="button"
               data-testid="retry-failed-folder-import"
-              class="app-button app-button-primary px-4 py-1.5 text-[13px]"
+              class="app-button app-button-primary px-4 text-[13px]"
+              :class="isModern ? 'modern-ctrl-md justify-center' : 'py-1.5'"
               @click="retryFailedFolderImports"
             >
               仅重试失败项 ({{ folderImportFailedItems.length }})
@@ -253,7 +273,8 @@ const startImport = () => {
               v-else
               type="button"
               data-testid="confirm-folder-import"
-              class="app-button app-button-primary px-4 py-1.5 text-[13px]"
+              class="app-button app-button-primary px-4 text-[13px]"
+              :class="isModern ? 'modern-ctrl-md justify-center' : 'py-1.5'"
               :disabled="folderImportScanning || folderImportRunning || selectedCount === 0"
               @click="startImport"
             >
@@ -264,4 +285,5 @@ const startImport = () => {
       </div>
     </div>
   </Transition>
+  </Teleport>
 </template>

@@ -31,6 +31,7 @@ import { isDoublePageAvailable, resolveReaderPageMode } from '../utils/readerPag
 import ReaderHUD from './reader/ReaderHUD.vue'
 import ReaderMenu from './reader/ReaderMenu.vue'
 import ReaderOverlayDialog from './reader/ReaderOverlayDialog.vue'
+import AppIcon from './common/AppIcon.vue'
 import StylePanel from './reader/panels/StylePanel.vue'
 import TOCPanel from './reader/panels/TOCPanel.vue'
 import SearchPanel from './reader/panels/SearchPanel.vue'
@@ -222,7 +223,8 @@ const flushDeferredProgressUpload = async () => {
   deferredProgressUpload = null
   if (pending && !readerDisposed) await uploadProgressToWebdav(pending)
 }
-const { resolvedBucket } = useAppTheme()
+const { resolvedBucket, appUiMode } = useAppTheme()
+const isModern = computed(() => appUiMode.value === 'modern')
 const readingTimeTracker = useReadingTimeTracker({
   enabled: readingTimeTrackingEnabled,
   book: computed(() => {
@@ -975,7 +977,7 @@ const disableKeyHints = async () => {
 
 const isReaderChromeTarget = (target: EventTarget | null) => {
   const t = target as HTMLElement | null
-  return !!t?.closest('.m-top, .m-bot, .m-info, .sty-p, .toc-p, .search-p, .rules-p, .copy-modal, .reader-options-p, .bookmark-p, .reader-overlay, .selection-menu-layer, .reader-text-selection-layer, .key-hints-overlay, .remote-progress-banner')
+  return !!t?.closest('.m-top, .m-bot, .m-info, .m-bottom-card, .sty-p, .toc-p, .search-p, .rules-p, .copy-modal, .reader-options-p, .bookmark-p, .reader-overlay, .selection-menu-layer, .reader-text-selection-layer, .key-hints-overlay, .remote-progress-banner')
 }
 
 const isReaderTextTarget = (target: EventTarget | null) => {
@@ -1894,8 +1896,9 @@ onUnmounted(async () => {
 </script>
 
 <template>
-  <div class="reader-root" :style="{ 
+  <div class="reader-root" :class="{ 'is-modern-reader': isModern }" :style="{ 
     touchAction: showMenu ? 'auto' : 'none',
+    backgroundColor: readerPaperColor || '#0b1320',
     '--dur-slide': flipDurationMap.slide,
     '--dur-cover': flipDurationMap.cover,
     '--dur-simulation': flipDurationMap.simulation,
@@ -1915,7 +1918,7 @@ onUnmounted(async () => {
 
     <template v-else>
       <div v-if="!book || chapters.length === 0 || !hasReadableChapters" class="empty-reader">
-        <div class="empty-reader-card">
+        <div class="empty-reader-card" :class="{ 'modern-dialog-card': isModern }">
           <div class="empty-reader-icon">!</div>
           <h2>{{ book ? '这本书暂无可读取正文' : '未找到书籍记录' }}</h2>
           <p>
@@ -1924,7 +1927,7 @@ onUnmounted(async () => {
               : '当前书籍记录不存在，可能已被删除或同步数据不完整。'
             }}
           </p>
-          <button @click="handleGoBack">返回书架</button>
+          <button :class="isModern ? 'app-button app-button-primary modern-ctrl-md px-5 text-[13px]' : ''" @click="handleGoBack">返回书架</button>
         </div>
       </div>
 
@@ -2048,7 +2051,8 @@ onUnmounted(async () => {
       <Transition name="fade">
         <div
           v-if="showKeyHints"
-          class="key-hints-overlay absolute inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm"
+          class="key-hints-overlay absolute inset-0 z-[100] flex items-center justify-center p-6"
+          :class="isModern ? 'app-modal-backdrop' : 'bg-black/40 backdrop-blur-sm'"
           @click.stop
           @pointerdown.stop
           @pointermove.stop
@@ -2057,7 +2061,58 @@ onUnmounted(async () => {
           @wheel.stop
           @contextmenu.prevent.stop
         >
-          <div class="glass-dark p-8 rounded-3xl w-full max-w-md shadow-2xl border border-white/10 animate-scale-up">
+          <div
+            v-if="isModern"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modern-key-hints-title"
+            class="modern-dialog-card w-full max-w-md p-6 text-[var(--app-text)]"
+          >
+            <div class="flex items-start justify-between gap-4 mb-5">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-[var(--app-accent-soft)] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                  <AppIcon name="keyboard" :size="18" />
+                </div>
+                <div>
+                  <h3 id="modern-key-hints-title" class="text-[17px] font-semibold app-title">快捷键指南</h3>
+                  <p class="text-[12px] app-muted mt-0.5">阅读常用按键与手势操作</p>
+                </div>
+              </div>
+              <button type="button" class="modern-dialog-close" aria-label="关闭快捷键指南" @click="closeKeyHints">
+                <AppIcon name="x" :size="15" />
+              </button>
+            </div>
+
+            <div class="space-y-2.5 mb-6">
+              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
+                <span class="text-[13px] app-subtitle">上一页</span>
+                <div class="flex flex-wrap justify-end gap-1.5">
+                  <kbd v-for="key in previousKeyLabels" :key="key" class="px-2 py-0.5 rounded-md bg-[var(--app-surface-raised)] border border-[var(--app-border)] text-[12px] font-mono app-title shadow-sm">{{ key }}</kbd>
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
+                <span class="text-[13px] app-subtitle">下一页</span>
+                <div class="flex flex-wrap justify-end gap-1.5">
+                  <kbd v-for="key in nextKeyLabels" :key="key" class="px-2 py-0.5 rounded-md bg-[var(--app-surface-raised)] border border-[var(--app-border)] text-[12px] font-mono app-title shadow-sm">{{ key }}</kbd>
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
+                <span class="text-[13px] app-subtitle">退出 / 菜单</span>
+                <kbd class="px-2 py-0.5 rounded-md bg-[var(--app-surface-raised)] border border-[var(--app-border)] text-[12px] font-mono app-title shadow-sm">ESC</kbd>
+              </div>
+              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
+                <span class="text-[13px] app-subtitle">鼠标操作</span>
+                <span class="text-[12px] app-muted">点击中间唤出菜单</span>
+              </div>
+            </div>
+
+            <div class="flex gap-2.5">
+              <button type="button" class="app-button modern-ctrl-md flex-1 justify-center text-[13px]" @click="disableKeyHints">不再提示</button>
+              <button type="button" class="app-button app-button-primary modern-ctrl-md flex-1 justify-center text-[13px]" @click="closeKeyHints">我知道了</button>
+            </div>
+          </div>
+
+          <div v-else class="glass-dark p-8 rounded-3xl w-full max-w-md shadow-2xl border border-white/10 animate-scale-up">
             <h3 class="text-2xl font-bold mb-6 flex items-center gap-3">⌨️ 快捷键指南</h3>
             <div class="space-y-4 mb-8">
               <div class="flex items-center justify-between gap-4 p-3 glass rounded-xl"><span class="text-slate-300 shrink-0">上一页</span><div class="flex flex-wrap justify-end gap-1"><kbd v-for="key in previousKeyLabels" :key="key" class="px-2 py-1 bg-white/10 rounded-lg shadow-sm border border-white/5 text-sm font-mono">{{ key }}</kbd></div></div>
@@ -2076,7 +2131,7 @@ onUnmounted(async () => {
       <ReaderHUD v-if="!showMenu && !hudFollowPage" v-bind="currentHudProps" />
 
       <Transition name="fade">
-        <div v-if="bookmarkStatus" class="bookmark-toast">
+        <div v-if="bookmarkStatus" class="bookmark-toast" :class="{ 'glass-floating-surface': isModern }">
           {{ bookmarkStatus }}
         </div>
       </Transition>
@@ -2215,7 +2270,7 @@ onUnmounted(async () => {
           @contextmenu.prevent.stop="closeSelectionMenu"
           @wheel.stop
         >
-          <div class="selection-action-menu" :style="selectionMenuStyle" @click.stop @contextmenu.prevent.stop>
+          <div class="selection-action-menu" :class="{ 'glass-floating-surface': isModern }" :style="selectionMenuStyle" @click.stop @contextmenu.prevent.stop>
             <button style="--d:0ms;--rd:80ms" type="button" @click="copySelectedText">复制</button>
             <button style="--d:22ms;--rd:64ms" type="button" @click="shareSelectedText">分享</button>
             <button style="--d:44ms;--rd:48ms" type="button" @click="replaceSelectedText">替换</button>
@@ -2236,13 +2291,16 @@ onUnmounted(async () => {
         <div class="copy-modal reader-text-modal" @click.stop @wheel.stop>
           <div class="reader-text-modal-head">
             <h3>文字提取与复制</h3>
-            <button @click="showCopyModal = false">✕</button>
+            <button type="button" :class="{ 'modern-dialog-close': isModern }" aria-label="关闭" @click="showCopyModal = false">
+              <AppIcon v-if="isModern" name="x" :size="15" />
+              <template v-else>✕</template>
+            </button>
           </div>
           <textarea v-model="selectedText" class="reader-text-area"></textarea>
           <div class="reader-text-modal-actions">
-            <button @click="showCopyModal = false">取消</button>
-            <button @click="copyToClipboard">复制全文</button>
-            <button @click="generateShareCard" :disabled="shareCardGenerating">{{ shareCardGenerating ? '生成中...' : '分享' }}</button>
+            <button type="button" :class="isModern ? 'app-button modern-ctrl-md px-4 text-[13px]' : ''" @click="showCopyModal = false">取消</button>
+            <button type="button" :class="isModern ? 'app-button modern-ctrl-md px-4 text-[13px]' : ''" @click="copyToClipboard">复制全文</button>
+            <button type="button" :class="isModern ? 'app-button app-button-primary modern-ctrl-md px-4 text-[13px]' : ''" @click="generateShareCard" :disabled="shareCardGenerating">{{ shareCardGenerating ? '生成中...' : '分享' }}</button>
           </div>
         </div>
       </ReaderOverlayDialog>
@@ -2256,7 +2314,10 @@ onUnmounted(async () => {
         <div class="share-preview-panel" @click.stop @wheel.stop>
           <div class="share-preview-head">
             <div><h3 class="share-preview-title">分享图片预览</h3><p class="share-preview-detail">完整图片 · 1080px 宽 PNG</p></div>
-            <button @click="showSharePreview = false" class="share-preview-close">✕</button>
+            <button type="button" @click="showSharePreview = false" :class="isModern ? 'modern-dialog-close' : 'share-preview-close'" aria-label="关闭">
+              <AppIcon v-if="isModern" name="x" :size="15" />
+              <template v-else>✕</template>
+            </button>
           </div>
           <div class="share-preview-scroll" @wheel.stop>
             <img :src="shareCardDataUrl" alt="引用分享卡预览" />
@@ -2366,6 +2427,69 @@ onUnmounted(async () => {
 .empty-reader p { margin:0 auto 22px; max-width:360px; color:rgba(226,232,240,0.72); line-height:1.7; font-size:14px; }
 .empty-reader button { padding:10px 18px; border-radius:12px; background:#2563eb; color:white; font-weight:700; border:0; cursor:pointer; }
 .empty-reader button:hover { background:#3b82f6; }
+
+/* Modern Reader Overlays (Semantic Theme Tokens, Classic Untouched) */
+.reader-root.is-modern-reader .selection-action-menu {
+  border: 1px solid color-mix(in srgb, var(--app-border) 92%, transparent);
+  color: var(--app-text);
+}
+.reader-root.is-modern-reader .selection-action-menu button {
+  border: 1px solid var(--app-border);
+  color: var(--app-text);
+  background: color-mix(in srgb, var(--app-surface-secondary) 88%, transparent);
+  font-weight: 600;
+}
+.reader-root.is-modern-reader .selection-action-menu button:hover {
+  border-color: var(--app-accent);
+  background: color-mix(in srgb, var(--app-accent) 16%, var(--app-surface-secondary));
+  color: var(--app-accent);
+}
+.reader-root.is-modern-reader .reader-text-modal,
+.reader-root.is-modern-reader .share-preview-panel {
+  color: var(--app-text);
+}
+.reader-root.is-modern-reader .reader-text-modal-head h3,
+.reader-root.is-modern-reader .share-preview-title {
+  color: var(--app-text);
+  font-weight: 650;
+}
+.reader-root.is-modern-reader .share-preview-detail {
+  color: var(--app-text-muted);
+}
+.reader-root.is-modern-reader .reader-text-area {
+  color: var(--app-text);
+  background: var(--app-surface-secondary);
+  border-color: var(--app-border);
+}
+.reader-root.is-modern-reader .reader-text-area:focus {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 18%, transparent);
+}
+.reader-root.is-modern-reader .reader-text-modal-actions button {
+  min-height: 36px;
+}
+.reader-root.is-modern-reader .share-preview-scroll {
+  background: var(--app-surface-secondary);
+  border-color: var(--app-border);
+}
+.reader-root.is-modern-reader .bookmark-toast {
+  color: var(--app-text);
+  font-weight: 600;
+}
+.reader-root.is-modern-reader .empty-reader {
+  color: var(--app-text);
+}
+.reader-root.is-modern-reader .empty-reader-card {
+  background: var(--app-surface-raised);
+  border-color: var(--app-border);
+}
+.reader-root.is-modern-reader .empty-reader-icon {
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+.reader-root.is-modern-reader .empty-reader p {
+  color: var(--app-text-secondary);
+}
 
 .page-stage { position:absolute; inset:0; z-index:1; overflow:hidden; contain:layout paint; }
 .page-layer,

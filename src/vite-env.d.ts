@@ -71,6 +71,7 @@ export interface ElectronAPI {
       nativeLiquidGlassSupported: boolean
       nativeLiquidGlassActive: boolean
     }>
+    setNativeGlassVisible: (visible: boolean) => Promise<boolean>
     onMaximized: (cb: (val: boolean) => void) => () => void
     onFullScreen: (cb: (val: boolean) => void) => () => void
     onDisplayRefreshRateChanged: (cb: (hz: number) => void) => () => void
