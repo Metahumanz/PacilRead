@@ -168,82 +168,182 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="pt-6 pb-20">
-    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
-      <div>
-        <h2 class="app-title text-[22px] font-semibold">书签</h2>
-        <p class="app-muted text-[13px] mt-1">
-          共 {{ filteredBookmarks.length }} 条阅读位置
-          <template v-if="selectedBookFilter !== 'all'">（已筛选）</template>
-        </p>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2.5 flex-1 justify-end min-w-0">
-        <div v-if="bookFilterOptions.length > 0" class="relative shrink-0">
-          <select
-            v-model="selectedBookFilter"
-            class="app-select pl-3 pr-7 py-2 text-[13px] max-w-[14rem]"
-            aria-label="按书籍筛选书签"
-          >
-            <option value="all">全部书籍 ({{ bookmarks.length }})</option>
-            <option v-for="option in bookFilterOptions" :key="option.key" :value="option.key">
-              {{ option.label }} ({{ option.count }})
-            </option>
-          </select>
-        </div>
-
-        <div class="relative w-full max-w-[18rem] min-w-[11rem]">
-          <span class="absolute left-3 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none flex items-center">
-            <AppIcon v-if="isModern" name="search" :size="15" />
-            <template v-else>🔍</template>
-          </span>
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="搜索书名、章节或摘要..."
-            class="app-input w-full pl-9 pr-4 py-2 text-[13px]"
-          />
+  <div class="pt-6" :class="isModern && managementMode ? 'pb-28' : 'pb-20'">
+    <!-- Modern 2-Row Header -->
+    <template v-if="isModern">
+      <div class="flex flex-wrap items-center justify-between gap-4 mb-3.5">
+        <div>
+          <h2 class="app-title text-[22px] font-semibold tracking-tight">书签</h2>
+          <p class="app-muted text-[12.5px] mt-0.5">
+            共 {{ filteredBookmarks.length }} 条阅读位置
+            <template v-if="selectedBookFilter !== 'all'">（已筛选）</template>
+          </p>
         </div>
 
         <button
           v-if="bookmarks.length > 0"
           type="button"
-          class="app-button px-3.5 py-2 text-[13px] inline-flex items-center gap-1.5"
+          data-testid="bookmarks-toggle-management"
+          class="app-button modern-ctrl-md px-3.5 text-[13px] gap-1.5 shrink-0"
           :class="{ 'app-button-primary': managementMode }"
           @click="toggleManagementMode"
         >
-          <AppIcon v-if="isModern" :name="managementMode ? 'x' : 'sliders'" :size="14" />
-          <span>{{ managementMode ? '退出管理' : '批量管理' }}</span>
+          <AppIcon :name="managementMode ? 'check' : 'sliders'" :size="14" />
+          <span>{{ managementMode ? '完成' : '批量管理' }}</span>
         </button>
       </div>
-    </div>
 
-    <div
-      v-if="managementMode && filteredBookmarks.length > 0"
-      class="app-card px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3"
-    >
-      <div class="flex items-center gap-3 text-[13px]">
-        <button
-          type="button"
-          class="app-button px-3 py-1.5 text-[12px]"
-          @click="toggleSelectAllFiltered"
+      <div class="flex flex-wrap items-center gap-2.5 mb-5">
+        <div class="relative flex-1 min-w-[180px]">
+          <AppIcon
+            name="search"
+            :size="15"
+            class="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-55 pointer-events-none z-10"
+          />
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="搜索书名、章节或摘要..."
+            class="app-input glass-floating-surface modern-ctrl-md w-full !rounded-full pl-9 pr-9 text-[13px]"
+          />
+          <button
+            v-if="searchQuery"
+            type="button"
+            class="app-icon-button absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full"
+            title="清空搜索"
+            aria-label="清空搜索"
+            @click="searchQuery = ''"
+          >
+            <AppIcon name="x" :size="12" />
+          </button>
+        </div>
+
+        <select
+          v-if="bookFilterOptions.length > 0"
+          v-model="selectedBookFilter"
+          class="app-select modern-ctrl-md pl-3 pr-7 text-[13px] max-w-[14rem] shrink-0"
+          aria-label="按书籍筛选书签"
         >
-          {{ allFilteredSelected ? '取消全选' : '全选当前列表' }}
-        </button>
-        <span class="app-muted">已选 {{ selectedCount }} 项</span>
+          <option value="all">全部书籍 ({{ bookmarks.length }})</option>
+          <option v-for="option in bookFilterOptions" :key="option.key" :value="option.key">
+            {{ option.label }} ({{ option.count }})
+          </option>
+        </select>
       </div>
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="app-button px-3.5 py-1.5 text-[12px] text-[var(--app-danger)] disabled:opacity-40 inline-flex items-center gap-1.5"
-          :disabled="selectedCount === 0"
-          @click="batchDeleteSelected"
+
+      <!-- Bottom Floating Batch Management Bar -->
+      <Transition name="fade">
+        <div
+          v-if="managementMode && filteredBookmarks.length > 0"
+          data-testid="bookmarks-floating-batch-bar"
+          class="modern-floating-bar glass-floating-surface fixed left-1/2 -translate-x-1/2 bottom-20 md:bottom-5 z-40 max-w-[calc(100vw-2rem)]"
         >
-          <AppIcon v-if="isModern" name="trash" :size="14" />
-          <span>删除选中</span>
-        </button>
+          <button
+            type="button"
+            class="app-button modern-ctrl-sm px-3 text-[12px] whitespace-nowrap"
+            @click="toggleSelectAllFiltered"
+          >
+            {{ allFilteredSelected ? '取消全选' : '全选当前列表' }}
+          </button>
+          <span class="app-badge modern-ctrl-sm px-3 text-[12px] font-medium whitespace-nowrap">
+            已选 {{ selectedCount }} 项
+          </span>
+          <button
+            type="button"
+            class="app-button app-button-danger modern-ctrl-sm px-3 text-[12px] gap-1.5 whitespace-nowrap disabled:opacity-40"
+            :disabled="selectedCount === 0"
+            @click="batchDeleteSelected"
+          >
+            <AppIcon name="trash" :size="13" />
+            <span>删除选中</span>
+          </button>
+          <button
+            type="button"
+            class="app-button app-button-primary modern-ctrl-sm px-3.5 text-[12px] gap-1.5 whitespace-nowrap"
+            @click="toggleManagementMode"
+          >
+            <AppIcon name="check" :size="13" />
+            <span>完成</span>
+          </button>
+        </div>
+      </Transition>
+    </template>
+
+    <!-- Classic Header & Management Bar -->
+    <template v-else>
+      <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <div>
+          <h2 class="app-title text-[22px] font-semibold">书签</h2>
+          <p class="app-muted text-[13px] mt-1">
+            共 {{ filteredBookmarks.length }} 条阅读位置
+            <template v-if="selectedBookFilter !== 'all'">（已筛选）</template>
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 flex-1 justify-end min-w-0">
+          <div v-if="bookFilterOptions.length > 0" class="relative shrink-0">
+            <select
+              v-model="selectedBookFilter"
+              class="app-select pl-3 pr-7 py-2 text-[13px] max-w-[14rem]"
+              aria-label="按书籍筛选书签"
+            >
+              <option value="all">全部书籍 ({{ bookmarks.length }})</option>
+              <option v-for="option in bookFilterOptions" :key="option.key" :value="option.key">
+                {{ option.label }} ({{ option.count }})
+              </option>
+            </select>
+          </div>
+
+          <div class="relative w-full max-w-[18rem] min-w-[11rem]">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none flex items-center">
+              🔍
+            </span>
+            <input
+              v-model="searchQuery"
+              type="text"
+              placeholder="搜索书名、章节或摘要..."
+              class="app-input w-full pl-9 pr-4 py-2 text-[13px]"
+            />
+          </div>
+
+          <button
+            v-if="bookmarks.length > 0"
+            type="button"
+            class="app-button px-3.5 py-2 text-[13px] inline-flex items-center gap-1.5"
+            :class="{ 'app-button-primary': managementMode }"
+            @click="toggleManagementMode"
+          >
+            <span>{{ managementMode ? '退出管理' : '批量管理' }}</span>
+          </button>
+        </div>
       </div>
-    </div>
+
+      <div
+        v-if="managementMode && filteredBookmarks.length > 0"
+        class="app-card px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3"
+      >
+        <div class="flex items-center gap-3 text-[13px]">
+          <button
+            type="button"
+            class="app-button px-3 py-1.5 text-[12px]"
+            @click="toggleSelectAllFiltered"
+          >
+            {{ allFilteredSelected ? '取消全选' : '全选当前列表' }}
+          </button>
+          <span class="app-muted">已选 {{ selectedCount }} 项</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="app-button px-3.5 py-1.5 text-[12px] text-[var(--app-danger)] disabled:opacity-40 inline-flex items-center gap-1.5"
+            :disabled="selectedCount === 0"
+            @click="batchDeleteSelected"
+          >
+            <span>删除选中</span>
+          </button>
+        </div>
+      </div>
+    </template>
 
     <div v-if="loading" class="flex flex-col items-center justify-center py-28 gap-4">
       <div class="app-progress-ring w-10 h-10 border-4 rounded-full animate-spin"></div>

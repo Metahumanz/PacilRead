@@ -558,13 +558,16 @@ watch(showImageExportDialog, (shown) => {
 </script>
 
 <template>
-  <div class="pt-6 pb-20">
+  <div class="pt-6 pb-20" :class="{ 'stats-modern': isModern }">
     <div class="flex items-start justify-between gap-4 mb-8">
       <div>
         <div class="flex items-center gap-3 mb-2">
           <button
+            v-if="props.bookId !== null"
+            data-testid="stats-back-button"
             @click="emit('back')"
-            class="app-button px-3 py-1.5 text-[13px] inline-flex items-center gap-1.5"
+            class="app-button px-3 text-[13px] inline-flex items-center gap-1.5"
+            :class="isModern ? 'modern-ctrl-md' : 'py-1.5'"
           >
             <AppIcon v-if="isModern" name="arrow-left" :size="15" />
             <span>返回</span>
@@ -579,7 +582,8 @@ watch(showImageExportDialog, (shown) => {
         <button
           @click="syncAndReload()"
           :disabled="syncing"
-          class="app-button app-button-primary px-4 py-2 text-[13px] disabled:opacity-50 inline-flex items-center gap-1.5"
+          class="app-button app-button-primary px-4 text-[13px] disabled:opacity-50 inline-flex items-center gap-1.5"
+          :class="isModern ? 'modern-ctrl-md' : 'py-2'"
         >
           <AppIcon v-if="isModern" name="refresh" :size="14" :class="{ 'animate-spin': syncing }" />
           <span>{{ syncing ? '同步中...' : '同步云端统计' }}</span>
@@ -910,7 +914,8 @@ watch(showImageExportDialog, (shown) => {
           <div class="report-actions">
             <button
               type="button"
-              class="app-button px-3 py-1.5 text-[12px] disabled:opacity-50 inline-flex items-center gap-1.5"
+              class="app-button px-3.5 text-[12.5px] disabled:opacity-50 inline-flex items-center gap-1.5"
+              :class="isModern ? 'modern-ctrl-md' : 'py-1.5 text-[12px]'"
               :disabled="exporting || !currentReportHasData"
               @click="exportReport('html')"
             >
@@ -919,7 +924,8 @@ watch(showImageExportDialog, (shown) => {
             </button>
             <button
               type="button"
-              class="app-button px-3 py-1.5 text-[12px] disabled:opacity-50 inline-flex items-center gap-1.5"
+              class="app-button px-3.5 text-[12.5px] disabled:opacity-50 inline-flex items-center gap-1.5"
+              :class="isModern ? 'modern-ctrl-md' : 'py-1.5 text-[12px]'"
               :disabled="exporting || !currentReportHasData"
               @click="exportReport('json')"
             >
@@ -928,7 +934,8 @@ watch(showImageExportDialog, (shown) => {
             </button>
             <button
               type="button"
-              class="app-button app-button-primary px-3 py-1.5 text-[12px] disabled:opacity-50 inline-flex items-center gap-1.5"
+              class="app-button app-button-primary px-3.5 text-[12.5px] disabled:opacity-50 inline-flex items-center gap-1.5"
+              :class="isModern ? 'modern-ctrl-md' : 'py-1.5 text-[12px]'"
               :disabled="exporting || imagePreviewLoading || !currentReportHasData"
               @click="openImageExportDialog"
             >
@@ -987,6 +994,22 @@ watch(showImageExportDialog, (shown) => {
 .week-mode-button.is-active {
   background: var(--app-accent);
   color: var(--app-text-on-primary);
+}
+
+.stats-modern .period-toggle,
+.stats-modern .week-mode-toggle {
+  height: var(--ctrl-h-sm, 32px);
+  min-height: var(--ctrl-h-sm, 32px);
+  padding: 2px;
+  border-radius: 999px;
+  box-sizing: border-box;
+}
+
+.stats-modern .period-toggle-button,
+.stats-modern .week-mode-button {
+  height: calc(var(--ctrl-h-sm, 32px) - 6px);
+  border-radius: 999px;
+  padding: 0 0.75rem;
 }
 
 .current-range-card {
