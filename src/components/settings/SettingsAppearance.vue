@@ -17,6 +17,7 @@ import type {
   AppThemeMode,
   AppUiMode,
 } from '../../composables/useSettings'
+import type { AppFloatingGlassMode, WinBackgroundMaterial } from '../../utils/platformGlass'
 
 const {
   appThemeMode,
@@ -25,6 +26,9 @@ const {
   glassOpacityPercent,
   appUiMode,
   appPlatform,
+  winBackgroundMaterial,
+  appFloatingGlassMode,
+  nativeLiquidGlassActive,
   appThemeConfig,
   isDynamicThemeEnabled,
   appThemePresets,
@@ -34,6 +38,8 @@ const {
   setAppLightStyleVariant,
   setAppDarkStyleVariant,
   setGlassOpacityPercent,
+  setWinBackgroundMaterial,
+  setAppFloatingGlassMode,
   setAppUiMode,
   setDynamicThemeEnabled,
   setSeedColor,
@@ -95,6 +101,19 @@ const lightStyles: Array<{ value: AppLightStyleVariant; label: string; hint: str
 const darkStyles: Array<{ value: AppDarkStyleVariant; label: string; hint: string }> = [
   { value: 'yemu', label: '夜幕', hint: '暖暗、低饱和、文本感' },
   { value: 'jiye', label: '极夜', hint: '冷暗、精密、层级感' },
+]
+
+const floatingGlassOptions: Array<{ value: AppFloatingGlassMode; label: string; hint: string }> = [
+  { value: 'acrylic', label: 'Fluent Acrylic', hint: '高穿透亚克力模糊与边缘高光' },
+  { value: 'liquid', label: '液态玻璃', hint: '边缘折射高光与轻弹性浮层质感' },
+  { value: 'off', label: '关闭', hint: '纯实体层级表面，高对比低开销' },
+]
+
+const winMaterialOptions: Array<{ value: WinBackgroundMaterial; label: string; hint: string }> = [
+  { value: 'mica', label: 'Mica', hint: 'Win11 默认桌面壁纸融合' },
+  { value: 'tabbed', label: 'Mica Alt', hint: '更深邃的标签页式云母底壳' },
+  { value: 'acrylic', label: 'Acrylic', hint: '实时透视背景亚克力模糊' },
+  { value: 'none', label: '关闭', hint: '使用纯色实底不透出桌面' },
 ]
 
 const previewStyles = computed(() => {
@@ -517,6 +536,76 @@ const handleUndoAppSync = async () => {
             class="w-full mt-4 h-1.5 rounded-full appearance-none cursor-pointer bg-[var(--app-surface-secondary)] border border-[var(--app-border)] accent-[var(--app-accent)]"
             @change="setGlassOpacityPercent(glassOpacityPercent)"
           />
+        </div>
+
+        <!-- Floating Glass Material (Modern UI) -->
+        <div v-if="appUiMode === 'modern'" class="p-4 app-row">
+          <div class="flex items-start justify-between gap-4 mb-3">
+            <div class="flex items-start gap-4">
+              <span class="mt-0.5 opacity-80">
+                <AppIcon name="layers" :size="18" />
+              </span>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[14px] font-medium app-title">浮层玻璃质感</span>
+                  <span
+                    v-if="appPlatform === 'mac' && nativeLiquidGlassActive"
+                    class="app-badge is-active px-2 py-0.5 text-[11px]"
+                  >
+                    macOS 原生液态玻璃已启用
+                  </span>
+                </div>
+                <div class="text-[12px] app-muted mt-0.5">
+                  控制弹出菜单、悬浮管理条、底栏胶囊与阅读器悬浮条的玻璃材质
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <button
+              v-for="opt in floatingGlassOptions"
+              :key="opt.value"
+              type="button"
+              :data-floating-glass-option="opt.value"
+              class="app-button p-3 text-left"
+              :class="{ 'app-button-primary': appFloatingGlassMode === opt.value }"
+              @click="setAppFloatingGlassMode(opt.value)"
+            >
+              <span class="block text-[13px] font-semibold">{{ opt.label }}</span>
+              <span class="block text-[11px] opacity-75 mt-1">{{ opt.hint }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Windows 11 Native Window Material (Modern UI + Win) -->
+        <div v-if="appUiMode === 'modern' && appPlatform === 'win'" class="p-4 app-row">
+          <div class="flex items-start gap-4 mb-3">
+            <span class="mt-0.5 opacity-80">
+              <AppIcon name="monitor" :size="18" />
+            </span>
+            <div>
+              <div class="text-[14px] font-medium app-title">窗口底层材质 (Windows 11)</div>
+              <div class="text-[12px] app-muted mt-0.5">
+                切换主窗口 DWM 背景材质，即时生效
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <button
+              v-for="mat in winMaterialOptions"
+              :key="mat.value"
+              type="button"
+              :data-win-material-option="mat.value"
+              class="app-button p-3 text-left"
+              :class="{ 'app-button-primary': winBackgroundMaterial === mat.value }"
+              @click="setWinBackgroundMaterial(mat.value)"
+            >
+              <span class="block text-[13px] font-semibold">{{ mat.label }}</span>
+              <span class="block text-[11px] opacity-75 mt-1">{{ mat.hint }}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

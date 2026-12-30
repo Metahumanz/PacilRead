@@ -12,6 +12,7 @@ import AsyncViewLoading from './components/common/AsyncViewLoading.vue'
 import AppToastHost from './components/common/AppToastHost.vue'
 import AppConfirmDialog from './components/common/AppConfirmDialog.vue'
 import ModernUiUpgradeBanner from './components/common/ModernUiUpgradeBanner.vue'
+import LiquidGlassFilters from './components/common/LiquidGlassFilters.vue'
 
 const ReaderView = defineAsyncComponent({ loader: () => import('./components/ReaderView.vue'), loadingComponent: AsyncViewLoading, delay: 120 })
 const SettingsView = defineAsyncComponent({ loader: () => import('./components/SettingsView.vue'), loadingComponent: AsyncViewLoading, delay: 120 })
@@ -390,6 +391,7 @@ watch([readingTimeTrackingEnabled, readingTimeStatsHidden], () => {
       ? 'min-h-screen bg-transparent text-slate-800 dark:text-white selection:bg-blue-500/30 overflow-hidden font-sans'
       : 'app-shell'"
   >
+    <LiquidGlassFilters />
     <AppToastHost />
     <AppConfirmDialog />
 
@@ -476,4 +478,5 @@ watch([readingTimeTrackingEnabled, readingTimeStatsHidden], () => {
 <style>
 @import './index.css';
 @import './styles/modern-shell.css';
+@import './styles/liquid-glass.css';
 </style>

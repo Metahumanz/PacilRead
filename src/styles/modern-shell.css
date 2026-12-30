@@ -41,6 +41,19 @@
   background: var(--app-surface);
 }
 
+:root[data-ui-mode="modern"][data-platform="mac"][data-native-liquid-glass="true"] .app-shell {
+  background: transparent;
+}
+
+:root[data-ui-mode="modern"][data-platform="mac"][data-native-liquid-glass="true"] .modern-sidebar {
+  background: color-mix(in srgb, var(--app-surface-secondary) 38%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--app-border) 55%, transparent);
+}
+
+:root[data-ui-mode="modern"][data-platform="mac"][data-native-liquid-glass="true"] .modern-main-surface {
+  background: color-mix(in srgb, var(--app-surface) 92%, transparent);
+}
+
 /* Windows 11 Fluent 2 + Mica */
 :root[data-ui-mode="modern"][data-platform="win"] {
   --app-font-body: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
@@ -57,6 +70,26 @@
     color-mix(in srgb, var(--app-bg) 78%, transparent),
     color-mix(in srgb, var(--app-backdrop-bottom) 84%, transparent)
   );
+}
+
+:root[data-ui-mode="modern"][data-platform="win"][data-win-material="tabbed"] .app-shell {
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--app-bg) 72%, transparent),
+    color-mix(in srgb, var(--app-backdrop-bottom) 80%, transparent)
+  );
+}
+
+:root[data-ui-mode="modern"][data-platform="win"][data-win-material="acrylic"] .app-shell {
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--app-bg) 64%, transparent),
+    color-mix(in srgb, var(--app-backdrop-bottom) 74%, transparent)
+  );
+}
+
+:root[data-ui-mode="modern"][data-platform="win"][data-win-material="none"] .app-shell {
+  background: var(--app-bg);
 }
 
 :root[data-ui-mode="modern"][data-platform="win"] .modern-sidebar {

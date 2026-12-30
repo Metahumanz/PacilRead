@@ -65,6 +65,12 @@ export interface ElectronAPI {
     getIsMaximized: () => Promise<boolean>
     getDisplayRefreshRate: () => Promise<number>
     setNativeTheme: (mode: 'system' | 'light' | 'dark') => Promise<void>
+    setBackgroundMaterial: (material: 'mica' | 'tabbed' | 'acrylic' | 'none') => Promise<'mica' | 'tabbed' | 'acrylic' | 'none'>
+    getPlatformGlassInfo: () => Promise<{
+      platform: string
+      nativeLiquidGlassSupported: boolean
+      nativeLiquidGlassActive: boolean
+    }>
     onMaximized: (cb: (val: boolean) => void) => () => void
     onFullScreen: (cb: (val: boolean) => void) => () => void
     onDisplayRefreshRateChanged: (cb: (hz: number) => void) => () => void

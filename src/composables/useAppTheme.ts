@@ -36,6 +36,13 @@ import {
   resolveDynamicPalette,
   type AppThemePalette,
 } from '../utils/dynamicPalette'
+import {
+  normalizeFloatingGlassMode,
+  normalizeWinBackgroundMaterial,
+  resolveDefaultFloatingGlassMode,
+  type AppFloatingGlassMode,
+  type WinBackgroundMaterial,
+} from '../utils/platformGlass'
 
 type ResolvedAppBucket = 'light' | 'dark'
 export type AppPlatform = 'mac' | 'win' | 'linux'
@@ -116,10 +123,14 @@ export function useAppTheme() {
     appModernPromptDismissed,
     appThemeConfigJson,
     appThemePresetsJson,
+    winBackgroundMaterial,
+    appFloatingGlassMode,
   } = settings
 
   const systemPrefersDark = ref(false)
   const appPlatform = ref<AppPlatform>(detectInitialPlatform())
+  const nativeLiquidGlassSupported = ref(false)
+  const nativeLiquidGlassActive = ref(false)
   let mediaQuery: MediaQueryList | null = null
 
   const updateSystemPreference = () => {
@@ -187,6 +198,15 @@ export function useAppTheme() {
     && !appModernPromptDismissed.value
   ))
 
+  const resolvedFloatingGlassMode = computed<AppFloatingGlassMode>(() => (
+    normalizeFloatingGlassMode(appFloatingGlassMode.value)
+    ?? resolveDefaultFloatingGlassMode(appPlatform.value)
+  ))
+
+  const resolvedWinBackgroundMaterial = computed<WinBackgroundMaterial>(() => (
+    normalizeWinBackgroundMaterial(winBackgroundMaterial.value)
+  ))
+
   const appThemeStyle = computed<CSSProperties>(() => ({
     '--app-glass-opacity': (clampGlassOpacity(glassOpacityPercent.value) / 100).toFixed(2),
   } as CSSProperties))
@@ -199,6 +219,9 @@ export function useAppTheme() {
     root.dataset.uiMode = appUiMode.value
     root.dataset.platform = appPlatform.value
     root.dataset.dynamicTheme = isDynamicThemeEnabled.value ? 'on' : 'off'
+    root.dataset.floatingGlass = resolvedFloatingGlassMode.value
+    root.dataset.winMaterial = resolvedWinBackgroundMaterial.value
+    root.dataset.nativeLiquidGlass = nativeLiquidGlassActive.value ? 'true' : 'false'
     root.classList.toggle('dark', resolvedBucket.value === 'dark')
     root.style.colorScheme = resolvedBucket.value
 
@@ -215,6 +238,9 @@ export function useAppTheme() {
     }
 
     window.electronAPI?.win?.setNativeTheme?.(appThemeMode.value)?.catch(() => {})
+    if (appPlatform.value === 'win') {
+      window.electronAPI?.win?.setBackgroundMaterial?.(resolvedWinBackgroundMaterial.value)?.catch(() => {})
+    }
   }
 
   const updateThemeConfig = async (mutator: (current: AppThemeConfig) => AppThemeConfig) => {
@@ -248,6 +274,19 @@ export function useAppTheme() {
   const setGlassOpacityPercent = async (value: number) => {
     glassOpacityPercent.value = clampGlassOpacity(value)
     await saveSetting('glass_opacity_percent', glassOpacityPercent.value)
+  }
+
+  const setWinBackgroundMaterial = async (material: WinBackgroundMaterial) => {
+    const normalized = normalizeWinBackgroundMaterial(material)
+    winBackgroundMaterial.value = normalized
+    await saveSetting('win_background_material', normalized)
+    await window.electronAPI?.win?.setBackgroundMaterial?.(normalized)?.catch(() => {})
+  }
+
+  const setAppFloatingGlassMode = async (mode: AppFloatingGlassMode) => {
+    const normalized = normalizeFloatingGlassMode(mode) ?? resolveDefaultFloatingGlassMode(appPlatform.value)
+    appFloatingGlassMode.value = normalized
+    await saveSetting('app_floating_glass_mode', normalized)
   }
 
   const setAppUiMode = async (mode: AppUiMode) => {
@@ -360,6 +399,13 @@ export function useAppTheme() {
       else if (platform === 'win32') appPlatform.value = 'win'
       else if (platform) appPlatform.value = 'linux'
     } catch {}
+    try {
+      const glassInfo = await window.electronAPI?.win?.getPlatformGlassInfo?.()
+      if (glassInfo) {
+        nativeLiquidGlassSupported.value = Boolean(glassInfo.nativeLiquidGlassSupported)
+        nativeLiquidGlassActive.value = Boolean(glassInfo.nativeLiquidGlassActive)
+      }
+    } catch {}
     applyDocumentTheme()
   })
 
@@ -369,7 +415,17 @@ export function useAppTheme() {
   })
 
   watch(
-    [resolvedBucket, resolvedStyle, appThemeMode, appUiMode, appPlatform, appThemeConfigJson],
+    [
+      resolvedBucket,
+      resolvedStyle,
+      appThemeMode,
+      appUiMode,
+      appPlatform,
+      appThemeConfigJson,
+      winBackgroundMaterial,
+      appFloatingGlassMode,
+      nativeLiquidGlassActive,
+    ],
     applyDocumentTheme,
     { immediate: true },
   )
@@ -381,6 +437,10 @@ export function useAppTheme() {
     glassOpacityPercent,
     appUiMode,
     appPlatform,
+    winBackgroundMaterial: resolvedWinBackgroundMaterial,
+    appFloatingGlassMode: resolvedFloatingGlassMode,
+    nativeLiquidGlassSupported,
+    nativeLiquidGlassActive,
     appThemeConfig,
     isDynamicThemeEnabled,
     appThemePresets,
@@ -395,6 +455,8 @@ export function useAppTheme() {
     setAppLightStyleVariant,
     setAppDarkStyleVariant,
     setGlassOpacityPercent,
+    setWinBackgroundMaterial,
+    setAppFloatingGlassMode,
     setAppUiMode,
     dismissModernUiPrompt,
     setDynamicThemeEnabled,

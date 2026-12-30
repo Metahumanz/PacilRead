@@ -10,6 +10,7 @@ import {
   isNativeLiquidGlassSupported,
   updateNativeLiquidGlassAppearance,
 } from './macosGlass'
+import { normalizeWinBackgroundMaterial, type WinBackgroundMaterial } from '../src/utils/platformGlass'
 
 let mainWindow: BrowserWindow | null = null
 let nativeThemeListenerAttached = false
@@ -126,6 +127,30 @@ export function setupAutoUpdater(): void {
   autoUpdater.on('error', (err) => {
     mainWindow?.webContents.send('updater:status', { status: 'error', message: String(err) })
   })
+}
+
+function readPersistedWinBackgroundMaterial(): WinBackgroundMaterial {
+  try {
+    const settingsPath = join(app.getPath('userData'), 'data', 'settings.json')
+    if (!existsSync(settingsPath)) return 'mica'
+    const raw = JSON.parse(readFileSync(settingsPath, 'utf8'))
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      return normalizeWinBackgroundMaterial((raw as Record<string, unknown>).win_background_material)
+    }
+  } catch {}
+  return 'mica'
+}
+
+export function setWinBackgroundMaterial(material: unknown): WinBackgroundMaterial {
+  const normalized = normalizeWinBackgroundMaterial(material)
+  if (process.platform === 'win32' && mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.setBackgroundMaterial(normalized)
+    } catch (error) {
+      console.warn('[Window] setBackgroundMaterial failed:', error)
+    }
+  }
+  return normalized
 }
 
 export function setNativeThemeSource(mode: unknown): void {
@@ -293,7 +318,7 @@ export function createWindow(): void {
         }
       : {}),
     icon: windowIcon,
-    backgroundMaterial: isWin ? 'mica' : 'none',
+    backgroundMaterial: isWin ? readPersistedWinBackgroundMaterial() : 'none',
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
       sandbox: true,
