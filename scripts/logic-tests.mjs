@@ -520,6 +520,20 @@ const canonicalRemoteBook = (await bookIdentity.canonicalizeBooks([
   { id: 17, title: '三体', author: '刘慈欣', readingStatsKey: oldThreeBody },
 ]))[0]
 assert.equal(canonicalRemoteBook.readingStatsKey, canonicalThreeBody)
+const upperBoundOlderHigher = bookIdentity.mergeReadingStatUpperBound(
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: canonicalThreeBody, bookTitle: '三体', bookAuthor: '刘慈欣', durationSeconds: 120, charCount: 50, updatedAt: 20 },
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: canonicalThreeBody, bookTitle: '旧标题', bookAuthor: '刘慈欣', durationSeconds: 180, charCount: 90, updatedAt: 10 },
+)
+assert.equal(upperBoundOlderHigher.changed, true)
+assert.equal(upperBoundOlderHigher.merged.bookTitle, '三体')
+assert.equal(upperBoundOlderHigher.merged.durationSeconds, 180)
+assert.equal(upperBoundOlderHigher.merged.charCount, 90)
+assert.equal(upperBoundOlderHigher.merged.updatedAt, 20)
+const upperBoundUnchanged = bookIdentity.mergeReadingStatUpperBound(
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: canonicalThreeBody, bookTitle: '三体', bookAuthor: '刘慈欣', durationSeconds: 180, charCount: 90, updatedAt: 20 },
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: canonicalThreeBody, bookTitle: '三体', bookAuthor: '刘慈欣', durationSeconds: 120, charCount: 50, updatedAt: 10 },
+)
+assert.equal(upperBoundUnchanged.changed, false)
 
 const syncDiff = loadTsModule('src/utils/syncDiff.ts')
 const diffPreview = syncDiff.buildSyncDiffPreview({

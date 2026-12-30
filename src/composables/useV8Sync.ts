@@ -1171,7 +1171,12 @@ export async function incrementalRestoreV8(
     const localEntities = buildSyncEntities(dataStore)
     const remoteEntities = remapRemoteSyncEntityIds(localEntities, await canonicalizeSyncEntities(await downloadRemoteSyncEntities() as SyncEntityPayloads))
     const mergedEntities = await canonicalizeSyncEntities(applySyncDiffResolution(localEntities, remoteEntities, {}))
-    await window.electronAPI.data.backupIdentityMigration()
+    const identityEntitiesChanged = (['books', 'bookmarks', 'readingStats'] as const).some(
+      entity => entityJson(localEntities, entity) !== entityJson(mergedEntities, entity),
+    )
+    if (identityEntitiesChanged) {
+      await window.electronAPI.data.backupIdentityMigration()
+    }
     for (const entity of ENTITY_TYPES) {
       const fileName = `${entity}.json`
       if (entityJson(localEntities, entity) === entityJson(mergedEntities, entity)) continue

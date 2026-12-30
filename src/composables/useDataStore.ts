@@ -1,6 +1,6 @@
 import { ref, toRaw } from 'vue'
 import { normalizeBookMetadata, type ReadingStatus } from '../utils/bookMetadata'
-import { canonicalBookIdentity, canonicalizeBooks, canonicalizeBookmarks, canonicalizeStats } from '../utils/bookIdentity'
+import { canonicalBookIdentity, canonicalizeBooks, canonicalizeBookmarks, canonicalizeStats, mergeReadingStatUpperBound } from '../utils/bookIdentity'
 
 // ---- v8 JSON schema types ----
 
@@ -356,26 +356,29 @@ async function upsertReadingStatRow(
 
 async function mergeRemoteReadingStatRow(row: ReadingStatsRow): Promise<boolean> {
   const canonicalIdentity = await canonicalBookIdentity(row.bookIdentity, row.bookTitle, row.bookAuthor)
+  const normalizedRow = { ...row, bookIdentity: canonicalIdentity }
+  const existing = readingStats.value.find(
+    r => r.sourceDeviceId === normalizedRow.sourceDeviceId && r.date === normalizedRow.date && r.bookIdentity === canonicalIdentity
+  )
+  if (existing) {
+    const { merged, changed } = mergeReadingStatUpperBound(existing, normalizedRow)
+    if (!changed) return false
+    if (canonicalIdentity !== row.bookIdentity && !legacyStatsMergeBackupDone) {
+      await window.electronAPI.data.backupIdentityMigration()
+      legacyStatsMergeBackupDone = true
+    }
+    existing.bookTitle = merged.bookTitle
+    existing.bookAuthor = merged.bookAuthor
+    existing.durationSeconds = merged.durationSeconds
+    existing.charCount = merged.charCount
+    existing.updatedAt = merged.updatedAt
+    return true
+  }
   if (canonicalIdentity !== row.bookIdentity && !legacyStatsMergeBackupDone) {
     await window.electronAPI.data.backupIdentityMigration()
     legacyStatsMergeBackupDone = true
   }
-  row = { ...row, bookIdentity: canonicalIdentity }
-  const existing = readingStats.value.find(
-    r => r.sourceDeviceId === row.sourceDeviceId && r.date === row.date && r.bookIdentity === row.bookIdentity
-  )
-  if (existing) {
-    if (row.updatedAt > existing.updatedAt) {
-      existing.bookTitle = row.bookTitle
-      existing.bookAuthor = row.bookAuthor
-      existing.durationSeconds = row.durationSeconds
-      existing.charCount = row.charCount
-      existing.updatedAt = row.updatedAt
-      return true
-    }
-    return false
-  }
-  readingStats.value.push(row)
+  readingStats.value.push(normalizedRow)
   return true
 }
 
@@ -431,15 +434,23 @@ async function replaceAllEntities(entities: {
   readingStats?: ReadingStatsRow[]
   settings?: Record<string, string>
 }): Promise<void> {
-  if (entities.books || entities.bookmarks || entities.readingStats) {
+  const nextBooks = entities.books ? normalizeBooksEntity(await canonicalizeBooks(entities.books)) : undefined
+  const nextBookmarks = entities.bookmarks ? await canonicalizeBookmarks(entities.bookmarks) : undefined
+  const nextReadingStats = entities.readingStats ? await canonicalizeStats(entities.readingStats) : undefined
+
+  const booksChanged = Boolean(nextBooks && JSON.stringify(nextBooks) !== JSON.stringify(books.value))
+  const bookmarksChanged = Boolean(nextBookmarks && JSON.stringify(nextBookmarks) !== JSON.stringify(bookmarks.value))
+  const statsChanged = Boolean(nextReadingStats && JSON.stringify(nextReadingStats) !== JSON.stringify(readingStats.value))
+  if (booksChanged || bookmarksChanged || statsChanged) {
     await window.electronAPI.data.backupIdentityMigration()
   }
-  if (entities.books) books.value = normalizeBooksEntity(await canonicalizeBooks(entities.books))
+
+  if (nextBooks) books.value = nextBooks
   if (entities.chapters) chapters.value = entities.chapters
   if (entities.rules) rules.value = entities.rules
   if (entities.themes) themes.value = entities.themes
-  if (entities.bookmarks) bookmarks.value = await canonicalizeBookmarks(entities.bookmarks)
-  if (entities.readingStats) readingStats.value = await canonicalizeStats(entities.readingStats)
+  if (nextBookmarks) bookmarks.value = nextBookmarks
+  if (nextReadingStats) readingStats.value = nextReadingStats
   if (entities.settings) settingsMap.value = entities.settings
 
   // Persist all modified entities

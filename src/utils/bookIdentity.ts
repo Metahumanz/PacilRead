@@ -32,6 +32,28 @@ export async function canonicalizeBookmarks<T extends IdentityItem>(bookmarks: T
   })))
 }
 
+export function mergeReadingStatUpperBound<T extends IdentityItem & { durationSeconds: number; charCount: number; updatedAt: number }>(
+  current: T,
+  incoming: T,
+): { merged: T; changed: boolean } {
+  // 旧新 key 可能是同一份累计快照。缺少事件 ID 时只取累计上界。
+  const newer = incoming.updatedAt > current.updatedAt ? incoming : current
+  const merged: T = {
+    ...newer,
+    durationSeconds: Math.max(current.durationSeconds, incoming.durationSeconds),
+    charCount: Math.max(current.charCount, incoming.charCount),
+    updatedAt: Math.max(current.updatedAt, incoming.updatedAt),
+  }
+  const changed = (
+    merged.durationSeconds !== current.durationSeconds ||
+    merged.charCount !== current.charCount ||
+    merged.updatedAt !== current.updatedAt ||
+    merged.bookTitle !== current.bookTitle ||
+    merged.bookAuthor !== current.bookAuthor
+  )
+  return { merged, changed }
+}
+
 export async function canonicalizeStats<T extends IdentityItem & { sourceDeviceId: string; date: string; durationSeconds: number; charCount: number; updatedAt: number }>(rows: T[]): Promise<T[]> {
   const merged = new Map<string, T>()
   for (const row of rows) {
@@ -40,14 +62,7 @@ export async function canonicalizeStats<T extends IdentityItem & { sourceDeviceI
     const bucket = `${row.sourceDeviceId}\n${row.date}\n${canonical}`
     const current = merged.get(bucket)
     if (!current) { merged.set(bucket, next); continue }
-    // 旧新 key 可能是同一份累计快照。缺少事件 ID 时只取累计上界。
-    const newer = row.updatedAt > current.updatedAt ? next : current
-    merged.set(bucket, {
-      ...newer,
-      durationSeconds: Math.max(current.durationSeconds, next.durationSeconds),
-      charCount: Math.max(current.charCount, next.charCount),
-      updatedAt: Math.max(current.updatedAt, next.updatedAt),
-    })
+    merged.set(bucket, mergeReadingStatUpperBound(current, next).merged)
   }
   return [...merged.values()]
 }
