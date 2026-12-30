@@ -1,0 +1,197 @@
+<script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue'
+import type { HomeNavItem } from '../../types/shell'
+
+defineProps<{
+  isMacOS: boolean
+  useBottomNav: boolean
+  homeBottomNavStyle: string
+  effectiveSidebarCollapsed: boolean
+  isWindowMaximized: boolean
+  homeNavItems: HomeNavItem[]
+  onToggleSidebar: () => void
+  onMinimize: () => void
+  onToggleMaximize: () => void
+  onClose: () => void
+}>()
+</script>
+
+<template>
+  <div class="flex h-screen w-full min-w-0 overflow-hidden relative">
+    <!-- Modern Adaptive Sidebar -->
+    <aside
+      v-if="!useBottomNav"
+      :class="[
+        'modern-sidebar flex flex-col shrink-0 z-10 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+        isMacOS ? 'pt-[48px]' : 'pt-3',
+        effectiveSidebarCollapsed ? 'w-[64px]' : 'w-[232px]'
+      ]"
+    >
+      <div
+        class="px-3 mb-4 flex items-center window-drag min-h-[36px]"
+        :class="effectiveSidebarCollapsed ? 'justify-center' : 'justify-between'"
+      >
+        <div
+          v-if="!effectiveSidebarCollapsed"
+          class="flex items-center gap-2.5 pl-1 pointer-events-none select-none min-w-0"
+        >
+          <div class="app-logo w-7 h-7 flex items-center justify-center shrink-0">
+            <AppIcon name="book-open" :size="15" :stroke-width="2" />
+          </div>
+          <span class="app-brand text-[14px] font-semibold tracking-tight truncate">PacilRead</span>
+        </div>
+
+        <button
+          type="button"
+          class="app-icon-button w-8 h-8 flex items-center justify-center no-drag cursor-pointer rounded-lg"
+          :title="effectiveSidebarCollapsed ? '展开导航栏' : '折叠导航栏'"
+          @click="onToggleSidebar"
+        >
+          <AppIcon name="sidebar-left" :size="16" />
+        </button>
+      </div>
+
+      <nav class="flex-1 px-2.5 space-y-1" aria-label="主导航">
+        <button
+          v-for="item in homeNavItems.filter(i => i.key !== 'settings')"
+          :key="item.key"
+          type="button"
+          :title="effectiveSidebarCollapsed ? item.label : undefined"
+          :class="[
+            'modern-nav-item',
+            item.active ? 'is-active' : '',
+            effectiveSidebarCollapsed ? 'justify-center px-0' : ''
+          ]"
+          @click="item.select"
+        >
+          <span
+            v-if="item.active && !isMacOS"
+            class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-full bg-[var(--app-accent)]"
+          ></span>
+          <AppIcon :name="item.iconName" :size="17" />
+          <span
+            v-if="!effectiveSidebarCollapsed"
+            class="whitespace-nowrap overflow-hidden text-ellipsis"
+          >
+            {{ item.label }}
+          </span>
+        </button>
+      </nav>
+
+      <div class="px-2.5 pb-4 pt-2 border-t border-[color-mix(in_srgb,var(--app-border)_45%,transparent)]">
+        <button
+          v-for="item in homeNavItems.filter(i => i.key === 'settings')"
+          :key="item.key"
+          type="button"
+          :title="effectiveSidebarCollapsed ? item.label : undefined"
+          :class="[
+            'modern-nav-item',
+            item.active ? 'is-active' : '',
+            effectiveSidebarCollapsed ? 'justify-center px-0' : ''
+          ]"
+          @click="item.select"
+        >
+          <span
+            v-if="item.active && !isMacOS"
+            class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-full bg-[var(--app-accent)]"
+          ></span>
+          <AppIcon :name="item.iconName" :size="17" />
+          <span
+            v-if="!effectiveSidebarCollapsed"
+            class="whitespace-nowrap overflow-hidden text-ellipsis"
+          >
+            {{ item.label }}
+          </span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Layered Main Surface -->
+    <main
+      :class="[
+        'modern-main-surface flex-1 min-w-0 relative z-0 flex flex-col transition-all duration-200',
+        isMacOS
+          ? 'rounded-none mt-0'
+          : isWindowMaximized || useBottomNav
+            ? 'rounded-none mt-0'
+            : 'rounded-tl-xl mt-1.5',
+        useBottomNav ? 'home-main-bottom' : ''
+      ]"
+    >
+      <!-- Draggable Titlebar Region -->
+      <div
+        :class="[
+          'h-10 max-h-10 w-full window-drag shrink-0 flex items-center justify-between relative',
+          isMacOS && useBottomNav ? 'pl-[84px] pr-4' : 'px-3'
+        ]"
+      >
+        <div v-if="isMacOS && useBottomNav" class="flex items-center gap-2 pointer-events-none select-none">
+          <div class="app-logo w-6 h-6 flex items-center justify-center rounded-md">
+            <AppIcon name="book-open" :size="13" :stroke-width="2" />
+          </div>
+          <span class="app-brand text-[13px] font-semibold">PacilRead</span>
+        </div>
+        <div v-else></div>
+
+        <!-- Windows 11 Fluent Caption Controls -->
+        <div v-if="!isMacOS" class="flex items-center h-10 no-drag -mr-3">
+          <button
+            type="button"
+            class="app-window-button w-[46px] h-10 flex items-center justify-center cursor-pointer"
+            title="最小化"
+            @click="onMinimize"
+          >
+            <AppIcon name="win-minimize" :size="13" :stroke-width="1.5" />
+          </button>
+          <button
+            type="button"
+            class="app-window-button w-[46px] h-10 flex items-center justify-center cursor-pointer"
+            :title="isWindowMaximized ? '还原' : '最大化'"
+            @click="onToggleMaximize"
+          >
+            <AppIcon :name="isWindowMaximized ? 'win-restore' : 'win-maximize'" :size="12" :stroke-width="1.5" />
+          </button>
+          <button
+            type="button"
+            class="app-window-button app-window-close w-[46px] h-10 flex items-center justify-center cursor-pointer"
+            title="关闭"
+            @click="onClose"
+          >
+            <AppIcon name="win-close" :size="13" :stroke-width="1.5" />
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Content Area -->
+      <div
+        :class="[
+          'flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar',
+          useBottomNav ? 'px-4 sm:px-6 pb-24' : 'px-8 lg:px-10 pb-10'
+        ]"
+      >
+        <slot name="banner" />
+        <slot />
+      </div>
+    </main>
+
+    <!-- Floating Bottom Pill Nav for Narrow Windows -->
+    <nav
+      v-if="useBottomNav"
+      class="app-bottom-nav modern-bottom-pill no-drag max-w-md mx-auto"
+      :class="`is-${homeBottomNavStyle}`"
+      aria-label="首页导航"
+    >
+      <button
+        v-for="item in homeNavItems"
+        :key="item.key"
+        type="button"
+        class="app-bottom-nav-button !rounded-full"
+        :class="{ 'is-active': item.active }"
+        @click="item.select"
+      >
+        <AppIcon :name="item.iconName" :size="17" />
+        <span class="app-bottom-nav-label">{{ item.label }}</span>
+      </button>
+    </nav>
+  </div>
+</template>

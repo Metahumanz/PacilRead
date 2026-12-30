@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, screen } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { autoUpdater } from 'electron-updater'
-import { createWindow, getMainWindow, notifyDisplayRefreshRate, saveBounds, setupAutoUpdater } from './appWindow'
+import { createWindow, getMainWindow, notifyDisplayRefreshRate, saveBounds, setupApplicationMenu, setupAutoUpdater } from './appWindow'
 import { initializeJsonStore } from './libraryService'
 import { registerIpcHandlers } from './ipcHandlers'
 import { isPortableBuild } from './runtime'
@@ -25,6 +25,7 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(async () => {
+  setupApplicationMenu()
   createWindow()
   screen.on('display-added', () => notifyDisplayRefreshRate(true))
   screen.on('display-removed', () => notifyDisplayRefreshRate(true))

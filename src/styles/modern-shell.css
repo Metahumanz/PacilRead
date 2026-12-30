@@ -1,0 +1,398 @@
+/* Modern UI design tokens & platform surfaces (scoped strictly to data-ui-mode="modern") */
+
+:root[data-ui-mode="modern"] {
+  --app-radius-button: 10px;
+  --app-radius-card: 14px;
+  --app-radius-dialog: 18px;
+  --app-radius-input: 10px;
+  --app-radius-nav: 10px;
+  --app-radius-sidebar: 18px;
+  --app-motion: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --app-shadow: 0 4px 18px color-mix(in srgb, var(--app-text) 5%, transparent), 0 1px 2px color-mix(in srgb, var(--app-text) 4%, transparent);
+  --app-shadow-hover: 0 12px 30px color-mix(in srgb, var(--app-text) 9%, transparent), 0 2px 6px color-mix(in srgb, var(--app-text) 5%, transparent);
+  --app-shadow-soft: none;
+}
+
+:root[data-ui-mode="modern"][data-app-bucket="dark"] {
+  --app-shadow: 0 8px 26px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --app-shadow-hover: 0 14px 36px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* macOS Native Vibrancy + Translucent Sidebar */
+:root[data-ui-mode="modern"][data-platform="mac"] {
+  --app-font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --app-font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --app-letter-body: -0.005em;
+  --app-letter-title: -0.015em;
+}
+
+:root[data-ui-mode="modern"][data-platform="mac"] .app-shell {
+  background: linear-gradient(165deg, var(--app-backdrop-top), var(--app-bg));
+}
+
+:root[data-ui-mode="modern"][data-platform="mac"] .modern-sidebar {
+  background: color-mix(in srgb, var(--app-surface-secondary) 72%, var(--app-bg));
+  border-right: 1px solid color-mix(in srgb, var(--app-border) 82%, transparent);
+}
+
+:root[data-ui-mode="modern"][data-platform="mac"] .modern-main-surface {
+  background: var(--app-surface);
+}
+
+/* Windows 11 Fluent 2 + Mica */
+:root[data-ui-mode="modern"][data-platform="win"] {
+  --app-font-body: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --app-font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --app-radius-button: 8px;
+  --app-radius-card: 12px;
+  --app-radius-input: 8px;
+  --app-radius-nav: 8px;
+}
+
+:root[data-ui-mode="modern"][data-platform="win"] .app-shell {
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--app-bg) 78%, transparent),
+    color-mix(in srgb, var(--app-backdrop-bottom) 84%, transparent)
+  );
+}
+
+:root[data-ui-mode="modern"][data-platform="win"] .modern-sidebar {
+  background: transparent;
+  border-right: none;
+}
+
+:root[data-ui-mode="modern"][data-platform="win"] .modern-main-surface {
+  background: var(--app-surface);
+  border-top: 1px solid color-mix(in srgb, var(--app-border) 72%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--app-border) 72%, transparent);
+}
+
+/* Common Modern Surfaces & Controls */
+:root[data-ui-mode="modern"] .app-card {
+  background: var(--app-surface-raised);
+  border: 1px solid color-mix(in srgb, var(--app-border) 86%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-ui-mode="modern"] .app-card-strong {
+  background: var(--app-surface-raised);
+}
+
+:root[data-ui-mode="modern"] .app-card-hover:hover {
+  transform: translateY(-2px);
+}
+
+:root[data-ui-mode="modern"] .app-button {
+  background: color-mix(in srgb, var(--app-surface-raised) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app-border) 90%, transparent);
+  font-weight: 550;
+}
+
+:root[data-ui-mode="modern"] .app-button:hover {
+  background: color-mix(in srgb, var(--app-surface-secondary) 92%, transparent);
+  transform: none;
+}
+
+:root[data-ui-mode="modern"] .app-button-primary {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: var(--app-text-on-primary);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--app-accent) 26%, transparent);
+}
+
+:root[data-ui-mode="modern"] .app-button-primary:hover {
+  background: var(--app-accent-hover);
+  border-color: var(--app-accent-hover);
+}
+
+:root[data-ui-mode="modern"] .app-input,
+:root[data-ui-mode="modern"] .app-select {
+  background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app-border) 92%, transparent);
+}
+
+:root[data-ui-mode="modern"] .modern-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--app-radius-nav);
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background var(--app-motion), color var(--app-motion);
+  position: relative;
+}
+
+:root[data-ui-mode="modern"] .modern-nav-item:hover {
+  background: color-mix(in srgb, var(--app-text) 6%, transparent);
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .modern-nav-item.is-active {
+  background: color-mix(in srgb, var(--app-accent) 13%, transparent);
+  color: var(--app-accent);
+  font-weight: 600;
+}
+
+:root[data-ui-mode="modern"][data-platform="mac"] .modern-nav-item.is-active {
+  background: color-mix(in srgb, var(--app-text) 9%, transparent);
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .modern-bottom-pill {
+  border-radius: 999px;
+  padding: 6px;
+  background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app-border) 90%, transparent);
+  box-shadow: var(--app-shadow-hover);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+:root[data-ui-mode="modern"] .settings-category-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--app-radius-nav);
+}
+
+:root[data-ui-mode="modern"] .settings-category-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--app-text) 5%, transparent);
+  color: var(--app-text-secondary);
+}
+
+:root[data-ui-mode="modern"] .settings-category-button.active .settings-category-icon {
+  background: color-mix(in srgb, var(--app-accent) 14%, transparent);
+  color: var(--app-accent);
+}
+
+:root[data-ui-mode="modern"] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--app-text-muted) 28%, transparent);
+}
+
+:root[data-ui-mode="modern"] ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--app-text-muted) 46%, transparent);
+}
+
+/* Modern Reader Chrome & Panels (macOS traffic-light clearance + dynamic light/dark panel surface) */
+:root[data-ui-mode="modern"][data-platform="mac"] .menu-ov.is-modern:not(.is-immersive) .m-top {
+  padding-left: 84px;
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-backdrop {
+  background: rgba(15, 23, 42, 0.28);
+}
+
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-overlay-backdrop {
+  background: rgba(0, 0, 0, 0.56);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card {
+  color: var(--app-text);
+  background: var(--app-surface-raised);
+  border: 1px solid color-mix(in srgb, var(--app-border) 92%, transparent);
+  box-shadow: var(--app-shadow-hover);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .pt {
+  color: var(--app-text-secondary);
+  opacity: 0.88;
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .px {
+  color: var(--app-text-muted);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .px:hover {
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .sr label,
+:root[data-ui-mode="modern"] .reader-overlay-card .info-row label,
+:root[data-ui-mode="modern"] .reader-overlay-card .hud-item label,
+:root[data-ui-mode="modern"] .reader-overlay-card .timer-head > label,
+:root[data-ui-mode="modern"] .reader-overlay-card .hud-section-title,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-scope-opt,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-regex-opt,
+:root[data-ui-mode="modern"] .reader-overlay-card .precise-timer span,
+:root[data-ui-mode="modern"] .reader-overlay-card .orientation-note,
+:root[data-ui-mode="modern"] .reader-overlay-card .sw-note,
+:root[data-ui-mode="modern"] .reader-overlay-card .su,
+:root[data-ui-mode="modern"] .reader-overlay-card .book-info-status,
+:root[data-ui-mode="modern"] .reader-overlay-card .search-count,
+:root[data-ui-mode="modern"] .reader-overlay-card .timer-value,
+:root[data-ui-mode="modern"] .reader-overlay-card .ti,
+:root[data-ui-mode="modern"] .reader-overlay-card .empty,
+:root[data-ui-mode="modern"] .reader-overlay-card .rules-empty {
+  color: var(--app-text-secondary);
+  opacity: 1;
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .sp-divider {
+  background: var(--app-border);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-form {
+  border-bottom-color: var(--app-border);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .sn,
+:root[data-ui-mode="modern"] .reader-overlay-card .ss,
+:root[data-ui-mode="modern"] .reader-overlay-card .search-input,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-input,
+:root[data-ui-mode="modern"] .reader-overlay-card .info-input,
+:root[data-ui-mode="modern"] .reader-overlay-card .precise-timer input {
+  background: var(--app-surface-secondary);
+  border: 1px solid var(--app-border);
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .sn {
+  width: 62px;
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .sn.w72 {
+  width: 80px;
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .ss option {
+  background: var(--app-surface-raised);
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .sn:focus,
+:root[data-ui-mode="modern"] .reader-overlay-card .ss:focus,
+:root[data-ui-mode="modern"] .reader-overlay-card .search-input:focus,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-input:focus,
+:root[data-ui-mode="modern"] .reader-overlay-card .info-input:focus {
+  border-color: var(--app-accent);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .search-input::placeholder,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-input::placeholder,
+:root[data-ui-mode="modern"] .reader-overlay-card .info-input::placeholder {
+  color: var(--app-text-muted);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .sl {
+  background: color-mix(in srgb, var(--app-text) 14%, transparent);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .sl::-webkit-slider-thumb {
+  background: var(--app-surface-raised);
+  border-color: var(--app-accent);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .btn-group button,
+:root[data-ui-mode="modern"] .reader-overlay-card .timer-modes button,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-toggle {
+  background: var(--app-surface-secondary);
+  border: 1px solid var(--app-border);
+  color: var(--app-text-secondary);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .btn-group button:hover,
+:root[data-ui-mode="modern"] .reader-overlay-card .timer-modes button:hover,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-toggle:hover {
+  background: color-mix(in srgb, var(--app-accent) 10%, var(--app-surface-secondary));
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .btn-group button.active,
+:root[data-ui-mode="modern"] .reader-overlay-card .timer-modes button.active {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: var(--app-text-on-primary);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .timer-modes {
+  background: var(--app-surface-secondary);
+  border: 1px solid var(--app-border);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .s-btn,
+:root[data-ui-mode="modern"] .reader-overlay-card .search-go,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-add-btn {
+  background: var(--app-accent);
+  color: var(--app-text-on-primary);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .s-btn:hover,
+:root[data-ui-mode="modern"] .reader-overlay-card .search-go:hover,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-add-btn:hover {
+  background: var(--app-accent-hover);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .theme-tag {
+  background: var(--app-surface-secondary);
+  border-color: var(--app-border);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .theme-n {
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .theme-d {
+  border-left-color: var(--app-border);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .toc-i {
+  color: var(--app-text-secondary);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .toc-i:hover {
+  background: color-mix(in srgb, var(--app-accent) 10%, transparent);
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .toc-active {
+  background: color-mix(in srgb, var(--app-accent) 14%, transparent) !important;
+  color: var(--app-accent) !important;
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .search-item {
+  color: var(--app-text-secondary);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .search-item:hover {
+  background: color-mix(in srgb, var(--app-accent) 10%, transparent);
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .sr-ch {
+  color: var(--app-accent);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .bookmark-main,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-item {
+  background: var(--app-surface-secondary);
+  border-color: var(--app-border);
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .bookmark-main:hover {
+  background: color-mix(in srgb, var(--app-accent) 10%, var(--app-surface-secondary));
+  border-color: color-mix(in srgb, var(--app-accent) 45%, var(--app-border));
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .bookmark-summary,
+:root[data-ui-mode="modern"] .reader-overlay-card .bookmark-meta,
+:root[data-ui-mode="modern"] .reader-overlay-card .rule-arrow {
+  color: var(--app-text-muted);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .bookmark-delete {
+  border-color: var(--app-border);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .timer-remaining {
+  color: var(--app-accent);
+}

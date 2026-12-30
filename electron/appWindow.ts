@@ -1,4 +1,4 @@
-import { app, BrowserWindow, screen, shell } from 'electron'
+import { app, BrowserWindow, Menu, nativeTheme, screen, shell } from 'electron'
 import { join } from 'path'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { is } from '@electron-toolkit/utils'
@@ -122,6 +122,109 @@ export function setupAutoUpdater(): void {
   })
 }
 
+export function setNativeThemeSource(mode: unknown): void {
+  if (mode === 'system' || mode === 'light' || mode === 'dark') {
+    nativeTheme.themeSource = mode
+  }
+}
+
+function sendMenuAction(action: string): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.focus()
+  mainWindow.webContents.send('app:menuAction', action)
+}
+
+export function setupApplicationMenu(): void {
+  if (process.platform !== 'darwin') return
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about', label: '关于 PacilRead' },
+        { type: 'separator' },
+        {
+          label: '偏好设置…',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => sendMenuAction('open-settings'),
+        },
+        { type: 'separator' },
+        { role: 'services', label: '服务' },
+        { type: 'separator' },
+        { role: 'hide', label: '隐藏 PacilRead' },
+        { role: 'hideOthers', label: '隐藏其他' },
+        { role: 'unhide', label: '全部显示' },
+        { type: 'separator' },
+        { role: 'quit', label: '退出 PacilRead' },
+      ],
+    },
+    {
+      label: '文件',
+      submenu: [
+        {
+          label: '导入书籍…',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => sendMenuAction('import-book'),
+        },
+        {
+          label: '导入文件夹…',
+          accelerator: 'CmdOrCtrl+Shift+O',
+          click: () => sendMenuAction('import-folder'),
+        },
+        { type: 'separator' },
+        { role: 'close', label: '关闭窗口' },
+      ],
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { role: 'undo', label: '撤销' },
+        { role: 'redo', label: '重做' },
+        { type: 'separator' },
+        { role: 'cut', label: '剪切' },
+        { role: 'copy', label: '拷贝' },
+        { role: 'paste', label: '粘贴' },
+        { role: 'selectAll', label: '全选' },
+        { type: 'separator' },
+        {
+          label: '查找…',
+          accelerator: 'CmdOrCtrl+F',
+          click: () => sendMenuAction('focus-search'),
+        },
+      ],
+    },
+    {
+      label: '视图',
+      submenu: [
+        {
+          label: '切换侧边栏',
+          accelerator: 'CmdOrCtrl+\\',
+          click: () => sendMenuAction('toggle-sidebar'),
+        },
+        { type: 'separator' },
+        ...(is.dev
+          ? [
+              { role: 'reload' as const, label: '重新加载' },
+              { role: 'toggleDevTools' as const, label: '开发者工具' },
+              { type: 'separator' as const },
+            ]
+          : []),
+        { role: 'togglefullscreen', label: '进入全屏' },
+      ],
+    },
+    {
+      label: '窗口',
+      submenu: [
+        { role: 'minimize', label: '最小化' },
+        { role: 'zoom', label: '缩放' },
+        { type: 'separator' },
+        { role: 'front', label: '前置全部窗口' },
+      ],
+    },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
 export function createWindow(): void {
   migrateOldData()
   let saved = loadBounds()
@@ -159,6 +262,10 @@ export function createWindow(): void {
     ? join(app.getAppPath(), 'public/icon.png')
     : join(__dirname, '../dist/icon.png')
 
+  const isMac = process.platform === 'darwin'
+  const isWin = process.platform === 'win32'
+  const isOffscreenQa = process.env.PACILREAD_QA_OFFSCREEN === '1'
+
   mainWindow = new BrowserWindow({
     width: saved?.width || 1200,
     height: saved?.height || 800,
@@ -166,17 +273,26 @@ export function createWindow(): void {
     y: saved?.y,
     minWidth: 300,
     minHeight: 300,
-    show: true,
-    autoHideMenuBar: process.platform !== 'darwin',
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    show: !isOffscreenQa,
+    focusable: !isOffscreenQa,
+    autoHideMenuBar: !isMac,
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    ...(isMac
+      ? {
+          trafficLightPosition: { x: 16, y: 17 },
+          vibrancy: isOffscreenQa ? undefined : ('under-window' as const),
+          visualEffectState: 'followWindow' as const,
+        }
+      : {}),
     icon: windowIcon,
-    backgroundMaterial: process.platform === 'win32' ? 'mica' : 'none',
+    backgroundMaterial: isWin ? 'mica' : 'none',
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
+      ...(isOffscreenQa ? { offscreen: true } : {}),
     }
   })
   // mainWindow.on('ready-to-show', () => mainWindow?.show())

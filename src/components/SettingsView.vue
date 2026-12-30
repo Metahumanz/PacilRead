@@ -23,8 +23,10 @@ import {
 } from '../utils/chapterTextSync'
 
 import SettingsCategoryPane from './settings/SettingsCategoryPane.vue'
+import AppIcon, { type AppIconName } from './common/AppIcon.vue'
 import { addShortcutBinding } from '../utils/keyboardShortcuts'
-import { notifyError } from '../composables/useNotifications'
+import { notifyError, notifySuccess } from '../composables/useNotifications'
+import { alertDialog, confirmDialog } from '../composables/useConfirmDialog'
 
 const emit = defineEmits<{
   (e: 'back'): void
@@ -34,6 +36,7 @@ const emit = defineEmits<{
 
 const settings = useSettings()
 const {
+  appUiMode,
   loadAllSettings, saveSetting,
   showKeyHints, nextKeys, prevKeys,
   webdavUrl, webdavDir, webdavUser, webdavPass, webdavSync,
@@ -106,12 +109,12 @@ const shortcutMessage = ref('')
 
 type SettingsCategory = 'appearance' | 'reading' | 'data' | 'sync' | 'about'
 const activeCategory = ref<SettingsCategory>('appearance')
-const settingsCategories: Array<{ key: SettingsCategory; label: string; icon: string; description: string }> = [
-  { key: 'appearance', label: '外观显示', icon: '◐', description: '主题、布局与首页' },
-  { key: 'reading', label: '阅读与听书', icon: '▷', description: '交互、语音与规则' },
-  { key: 'data', label: '阅读统计', icon: '◫', description: '阅读数据与年度报告' },
-  { key: 'sync', label: '云同步', icon: '⇅', description: 'WebDAV 与备份' },
-  { key: 'about', label: '关于', icon: 'ⓘ', description: '版本、更新与存储' },
+const settingsCategories: Array<{ key: SettingsCategory; label: string; icon: string; iconName: AppIconName; description: string }> = [
+  { key: 'appearance', label: '外观显示', icon: '◐', iconName: 'palette', description: '主题、布局与首页' },
+  { key: 'reading', label: '阅读与听书', icon: '▷', iconName: 'volume', description: '交互、语音与规则' },
+  { key: 'data', label: '阅读统计', icon: '◫', iconName: 'stats', description: '阅读数据与年度报告' },
+  { key: 'sync', label: '云同步', icon: '⇅', iconName: 'cloud', description: 'WebDAV 与备份' },
+  { key: 'about', label: '关于', icon: 'ⓘ', iconName: 'info', description: '版本、更新与存储' },
 ]
 
 type SettingsLoader = () => Promise<{ default: Component }>
@@ -700,7 +703,7 @@ const clearReadingStatsHistory = async () => {
     showReadingStatsDisableModal.value = false
     await refreshReadingStatsSummary()
   } catch (error: any) {
-    alert(`清空阅读统计失败：${error?.message || '网络错误'}`)
+    notifyError(`清空阅读统计失败：${error?.message || '网络错误'}`)
   } finally {
     readingStatsActionBusy.value = false
   }
@@ -768,7 +771,12 @@ const fullBackup = async () => {
     const warningText = backupWarnings.length > 0
       ? `\n\n可选资源警告：\n${backupWarnings.join('\n')}`
       : ''
-    alert(`所有选定数据已同步至 WebDAV 云端！${formatDesktopSettingsBackupStatus(desktopSettingsBackup)}${warningText}`)
+    const summaryMessage = `所有选定数据已同步至 WebDAV 云端！${formatDesktopSettingsBackupStatus(desktopSettingsBackup)}${warningText}`
+    if (backupWarnings.length > 0) {
+      await alertDialog({ title: '完整备份完成（含提醒）', message: summaryMessage })
+    } else {
+      notifySuccess(`所有选定数据已同步至 WebDAV 云端（${formatDesktopSettingsBackupStatus(desktopSettingsBackup)}）`)
+    }
   } catch (e: any) {
     const message = e?.message || String(e) || '网络错误'
     webdavSyncStatus.value = `备份失败: ${message}`
@@ -884,7 +892,7 @@ const applySyncDiffPreview = async () => {
     await reloadRestoredState()
     webdavSyncStatus.value = `差异已应用，更新 ${result.appliedFiles.length} 个同步文件`
     closeSyncDiffPreview()
-    alert('WebDAV 差异已按选择应用。')
+    notifySuccess('WebDAV 差异已按选择应用')
   } catch (e: any) {
     webdavSyncStatus.value = '应用差异失败: ' + (e.message || '网络错误')
   } finally {
@@ -894,7 +902,15 @@ const applySyncDiffPreview = async () => {
 }
 
 const fullRestore = async () => {
-  if (!webdavUrl.value || !confirm('确定要从云端恢复吗？这将替换您当前的本地书架与设置驱动。')) return
+  if (!webdavUrl.value) return
+  const confirmed = await confirmDialog({
+    title: '从云端恢复',
+    message: '确定要从云端恢复吗？这将替换您当前的本地书架与设置数据。',
+    confirmText: '确认恢复',
+    cancelText: '取消',
+    tone: 'danger',
+  })
+  if (!confirmed) return
   try {
     const {
       getLocalOnlySettingsSnapshot, mergeRemoteReadingStats,
@@ -965,7 +981,10 @@ const fullRestore = async () => {
           ? `数据已恢复，${desktopSettingsStatus}，章节正文：${restoredChapterBooks}/${chapterTextRestore.total} 本恢复完成，${chapterTextRestore.missing} 本失败。`
           : `数据已从云端成功恢复，${desktopSettingsStatus}，章节正文：${restoredChapterBooks}/${chapterTextRestore.total} 本恢复完成。`)
       : `书架数据恢复失败：${v8Result.error || '远程完整快照不可用'}；但${desktopSettingsStatus}。`
-    alert(msg)
+    await alertDialog({
+      title: v8Result.success ? '恢复完成' : '部分恢复完成',
+      message: msg,
+    })
     webdavSyncStatus.value = v8Result.success
       ? '从云端恢复成功'
       : '桌面设置已恢复，但书架数据恢复失败'
@@ -1037,7 +1056,7 @@ const incrementalBackup = async () => {
     webdavLastLiteSync.value = new Date().toLocaleString()
     await saveSetting('webdavLastLiteSync', webdavLastLiteSync.value)
     webdavSyncStatus.value = '增量同步成功'
-    alert(`增量同步已完成！（书架元数据、桌面设置与阅读统计已更新）${formatDesktopSettingsBackupStatus(desktopSettingsBackup)}`)
+    notifySuccess(`增量同步已完成（${formatDesktopSettingsBackupStatus(desktopSettingsBackup)}）`)
   } catch (e: any) {
     webdavSyncStatus.value = '同步失败: ' + (e.message || '网络错误')
   } finally { webdavSyncing.value = false }
@@ -1160,7 +1179,10 @@ onMounted(async () => {
           :aria-current="activeCategory === category.key ? 'page' : undefined"
           @click="activeCategory = category.key"
         >
-          <span class="settings-category-icon" aria-hidden="true">{{ category.icon }}</span>
+          <span class="settings-category-icon" aria-hidden="true">
+            <AppIcon v-if="appUiMode === 'modern'" :name="category.iconName" :size="15" />
+            <template v-else>{{ category.icon }}</template>
+          </span>
           <span>
             <strong>{{ category.label }}</strong>
             <small>{{ category.description }}</small>
