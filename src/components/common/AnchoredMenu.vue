@@ -100,6 +100,10 @@ const updatePosition = async () => {
 
   position.value = { top: Math.round(top), left: Math.round(left) }
   positioned.value = true
+  await nextTick()
+  if (props.open && menuRef.value) {
+    try { menuRef.value.focus({ preventScroll: true }) } catch {}
+  }
 }
 
 const closeAndRestoreFocus = () => {
@@ -111,6 +115,18 @@ const closeAndRestoreFocus = () => {
       try { target.focus({ preventScroll: true }) } catch {}
     })
   }
+}
+
+const getEnabledMenuItems = (): HTMLButtonElement[] => {
+  if (!menuRef.value) return []
+  return Array.from(menuRef.value.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'))
+}
+
+const focusMenuItemAt = (index: number) => {
+  const enabled = getEnabledMenuItems()
+  if (enabled.length === 0) return
+  const normalized = ((index % enabled.length) + enabled.length) % enabled.length
+  enabled[normalized].focus({ preventScroll: true })
 }
 
 const handleSelect = (item: AnchoredMenuItem) => {
@@ -127,11 +143,43 @@ const handleKeydown = (event: KeyboardEvent) => {
     event.stopImmediatePropagation()
     event.stopPropagation()
     closeAndRestoreFocus()
+    return
+  }
+
+  const enabled = getEnabledMenuItems()
+  if (enabled.length === 0) return
+  const activeEl = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null
+  const currentIndex = activeEl ? enabled.indexOf(activeEl) : -1
+
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    focusMenuItemAt(currentIndex < 0 ? 0 : currentIndex + 1)
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    focusMenuItemAt(currentIndex < 0 ? enabled.length - 1 : currentIndex - 1)
+  } else if (event.key === 'Home') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    focusMenuItemAt(0)
+  } else if (event.key === 'End') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    focusMenuItemAt(enabled.length - 1)
+  } else if ((event.key === 'Enter' || event.key === ' ') && currentIndex >= 0) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    enabled[currentIndex].click()
   }
 }
 
-const handleViewportChange = () => {
-  if (props.open) closeAndRestoreFocus()
+const handleViewportChange = (event?: Event) => {
+  if (!props.open) return
+  if (event?.type === 'scroll' && event.target instanceof Node && menuRef.value?.contains(event.target)) {
+    return
+  }
+  closeAndRestoreFocus()
 }
 
 const attachListeners = () => {
@@ -177,39 +225,42 @@ onUnmounted(() => {
       <div
         ref="menuRef"
         role="menu"
+        tabindex="-1"
         :style="menuStyle"
-        class="anchored-menu glass-floating-surface fixed z-[261] p-1.5 rounded-[14px] shadow-2xl select-none"
+        class="anchored-menu glass-floating-surface fixed z-[261] p-1.5 rounded-[14px] shadow-2xl select-none outline-none"
         @click.stop
       >
-        <template v-for="item in items" :key="item.key">
-          <div
-            v-if="item.dividerBefore"
-            class="my-1 mx-1.5 h-px bg-[color-mix(in_srgb,var(--app-border)_85%,transparent)]"
-            role="separator"
-          ></div>
-          <button
-            type="button"
-            role="menuitem"
-            :disabled="item.disabled"
-            class="anchored-menu-item w-full px-2.5 h-8 rounded-[9px] flex items-center gap-2.5 text-left text-[12.5px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            :class="{
-              'is-danger text-[var(--app-danger)]': item.danger,
-              'is-active text-[var(--app-accent)]': item.active && !item.danger,
-            }"
-            @click="handleSelect(item)"
-          >
-            <AppIcon v-if="item.icon" :name="item.icon" :size="15" class="shrink-0 opacity-85" />
-            <span class="flex-1 truncate">{{ item.label }}</span>
-            <span v-if="item.shortcut" class="text-[11px] opacity-55 font-mono shrink-0">{{ item.shortcut }}</span>
-            <AppIcon
-              v-if="item.active"
-              name="check"
-              :size="14"
-              :stroke-width="2.2"
-              class="shrink-0 text-[var(--app-accent)]"
-            />
-          </button>
-        </template>
+        <div class="max-h-[calc(100vh-24px)] overflow-y-auto custom-scrollbar">
+          <template v-for="item in items" :key="item.key">
+            <div
+              v-if="item.dividerBefore"
+              class="my-1 mx-1.5 h-px bg-[color-mix(in_srgb,var(--app-border)_85%,transparent)]"
+              role="separator"
+            ></div>
+            <button
+              type="button"
+              role="menuitem"
+              :disabled="item.disabled"
+              class="anchored-menu-item w-full px-2.5 h-8 rounded-[9px] flex items-center gap-2.5 text-left text-[12.5px] font-medium transition-colors outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+              :class="{
+                'is-danger text-[var(--app-danger)]': item.danger,
+                'is-active text-[var(--app-accent)]': item.active && !item.danger,
+              }"
+              @click="handleSelect(item)"
+            >
+              <AppIcon v-if="item.icon" :name="item.icon" :size="15" class="shrink-0 opacity-85" />
+              <span class="flex-1 truncate">{{ item.label }}</span>
+              <span v-if="item.shortcut" class="text-[11px] opacity-55 font-mono shrink-0">{{ item.shortcut }}</span>
+              <AppIcon
+                v-if="item.active"
+                name="check"
+                :size="14"
+                :stroke-width="2.2"
+                class="shrink-0 text-[var(--app-accent)]"
+              />
+            </button>
+          </template>
+        </div>
       </div>
     </div>
   </Teleport>
@@ -219,6 +270,9 @@ onUnmounted(() => {
 .anchored-menu {
   animation: anchoredMenuIn 140ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   color: var(--app-text);
+}
+
+:root:not([data-ui-mode="modern"]) .anchored-menu {
   background: color-mix(in srgb, var(--app-surface-raised) 94%, transparent);
   border: 1px solid color-mix(in srgb, var(--app-border) 92%, transparent);
   backdrop-filter: blur(24px) saturate(165%);
@@ -229,11 +283,13 @@ onUnmounted(() => {
   color: var(--app-text);
 }
 
-.anchored-menu-item:hover:not(:disabled) {
+.anchored-menu-item:hover:not(:disabled),
+.anchored-menu-item:focus-visible:not(:disabled) {
   background: color-mix(in srgb, var(--app-text) 7%, transparent);
 }
 
-.anchored-menu-item.is-active:hover:not(:disabled) {
+.anchored-menu-item.is-active:hover:not(:disabled),
+.anchored-menu-item.is-active:focus-visible:not(:disabled) {
   background: color-mix(in srgb, var(--app-accent) 14%, transparent);
 }
 
@@ -241,7 +297,8 @@ onUnmounted(() => {
   color: var(--app-danger);
 }
 
-.anchored-menu-item.is-danger:hover:not(:disabled) {
+.anchored-menu-item.is-danger:hover:not(:disabled),
+.anchored-menu-item.is-danger:focus-visible:not(:disabled) {
   background: color-mix(in srgb, var(--app-danger) 12%, transparent);
 }
 

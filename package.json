@@ -12,7 +12,7 @@
     "test": "npm run test:logic && npm run typecheck",
     "test:logic": "node scripts/logic-tests.mjs",
     "typecheck": "vue-tsc --noEmit",
-    "build": "npm run clean && vue-tsc && vite build && electron-builder",
+    "build": "npm run clean && vue-tsc && vite build && node scripts/build-macos-glass.mjs && electron-builder",
     "preview": "vite preview",
     "clean": "node scripts/clean-build.mjs",
     "electron:dev": "npm run dev",

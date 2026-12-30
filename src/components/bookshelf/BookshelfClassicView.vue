@@ -19,8 +19,6 @@ const {
   managementMode,
   selectedBookIds,
   selectedTags,
-  selectedSeries,
-  selectedStatus,
   batchWorking,
   showBatchClassification,
   classificationStep,
@@ -34,7 +32,6 @@ const {
   bookshelfShowAddEntry,
   filteredBooks,
   tagCounts,
-  availableSeries,
   hasActiveFilters,
   selectedCount,
   bookshelfStatusText,
@@ -119,20 +116,8 @@ const handleBatchSuggestionToggle = (tag: string) => {
       :force-show-all="managementMode"
     />
 
-    <div v-if="managementMode" class="app-card mb-6 p-3 flex flex-wrap items-center gap-2">
-      <select v-model="selectedSeries" class="app-input px-3 py-2 text-[12px] min-w-[8rem]">
-        <option value="">全部系列</option>
-        <option v-for="series in availableSeries" :key="series" :value="series">{{ series }}</option>
-      </select>
-      <select v-model="selectedStatus" class="app-input px-3 py-2 text-[12px] min-w-[8rem]">
-        <option value="">全部状态</option>
-        <option value="unread">未读</option>
-        <option value="reading">阅读中</option>
-        <option value="finished">已读完</option>
-      </select>
-      <span v-if="selectedTags.length > 0" class="app-badge px-2.5 py-1 text-[11.5px]">标签：{{ selectedTags.join(' / ') }}</span>
-      <button @click="clearFilters" :disabled="!hasActiveFilters" class="app-button px-3 py-2 text-[12px] disabled:opacity-40">清除筛选</button>
-      <span class="app-muted text-[12px] ml-auto">已选 {{ selectedCount }} 本</span>
+    <div v-if="managementMode" class="app-card mb-6 p-3 flex flex-wrap items-center justify-end gap-2">
+      <span class="app-muted text-[12px] mr-auto">已选 {{ selectedCount }} 本</span>
       <button @click="openBatchClassification" :disabled="!selectedCount || batchWorking" class="app-button px-3 py-2 text-[12px] disabled:opacity-40">分类</button>
       <button @click="batchExport" :disabled="!selectedCount || batchWorking" class="app-button px-3 py-2 text-[12px] disabled:opacity-40">导出</button>
       <button @click="batchDelete" :disabled="!selectedCount || batchWorking" class="app-button px-3 py-2 text-[12px] text-red-500 disabled:opacity-40">删除</button>

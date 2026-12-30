@@ -475,10 +475,7 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
   flex-wrap: nowrap;
   gap: 12px;
   border-radius: 16px;
-  background: color-mix(in srgb, var(--app-surface-raised) 92%, transparent);
-  border: 1px solid color-mix(in srgb, var(--app-border) 88%, transparent);
   color: var(--app-text);
-  box-shadow: var(--app-shadow-hover);
 }
 
 .menu-ov.is-modern .m-title {
@@ -572,13 +569,17 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
   box-shadow: 0 4px 14px color-mix(in srgb, var(--app-accent) 28%, transparent);
 }
 
+.menu-ov.is-modern .r-back-btn {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+}
+
 .menu-ov.is-modern .m-info,
 .menu-ov.is-modern .m-bot {
   padding: 10px 16px;
-  background: color-mix(in srgb, var(--app-surface-raised) 92%, transparent);
-  border: 1px solid color-mix(in srgb, var(--app-border) 88%, transparent);
   color: var(--app-text-secondary);
-  box-shadow: var(--app-shadow-hover);
 }
 
 .menu-ov.is-modern .m-slider {

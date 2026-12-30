@@ -168,7 +168,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="pt-6" :class="isModern && managementMode ? 'pb-28' : 'pb-20'">
+  <div
+    class="pt-6"
+    :class="isModern
+      ? (managementMode ? 'min-h-[calc(100vh-9rem)] md:min-h-[calc(100vh-5.5rem)] flex flex-col pb-4' : 'pb-20')
+      : 'pb-20'"
+  >
     <!-- Modern 2-Row Header -->
     <template v-if="isModern">
       <div class="flex flex-wrap items-center justify-between gap-4 mb-3.5">
@@ -230,43 +235,6 @@ onMounted(() => {
           </option>
         </select>
       </div>
-
-      <!-- Bottom Floating Batch Management Bar -->
-      <Transition name="fade">
-        <div
-          v-if="managementMode && filteredBookmarks.length > 0"
-          data-testid="bookmarks-floating-batch-bar"
-          class="modern-floating-bar glass-floating-surface fixed left-1/2 -translate-x-1/2 bottom-20 md:bottom-5 z-40 max-w-[calc(100vw-2rem)]"
-        >
-          <button
-            type="button"
-            class="app-button modern-ctrl-sm px-3 text-[12px] whitespace-nowrap"
-            @click="toggleSelectAllFiltered"
-          >
-            {{ allFilteredSelected ? '取消全选' : '全选当前列表' }}
-          </button>
-          <span class="app-badge modern-ctrl-sm px-3 text-[12px] font-medium whitespace-nowrap">
-            已选 {{ selectedCount }} 项
-          </span>
-          <button
-            type="button"
-            class="app-button app-button-danger modern-ctrl-sm px-3 text-[12px] gap-1.5 whitespace-nowrap disabled:opacity-40"
-            :disabled="selectedCount === 0"
-            @click="batchDeleteSelected"
-          >
-            <AppIcon name="trash" :size="13" />
-            <span>删除选中</span>
-          </button>
-          <button
-            type="button"
-            class="app-button app-button-primary modern-ctrl-sm px-3.5 text-[12px] gap-1.5 whitespace-nowrap"
-            @click="toggleManagementMode"
-          >
-            <AppIcon name="check" :size="13" />
-            <span>完成</span>
-          </button>
-        </div>
-      </Transition>
     </template>
 
     <!-- Classic Header & Management Bar -->
@@ -363,7 +331,7 @@ onMounted(() => {
       </p>
     </div>
 
-    <div v-else class="app-card app-divide-y overflow-hidden">
+    <div v-else class="app-card app-divide-y overflow-hidden" :class="isModern && managementMode ? 'mb-6' : ''">
       <div
         v-for="bookmark in filteredBookmarks"
         :key="bookmark.uuid"
@@ -420,5 +388,42 @@ onMounted(() => {
         </button>
       </div>
     </div>
+
+    <!-- Bottom Floating Batch Management Bar (Modern) -->
+    <Transition name="fade">
+      <div
+        v-if="isModern && managementMode && filteredBookmarks.length > 0"
+        data-testid="bookmarks-floating-batch-bar"
+        class="modern-floating-bar glass-floating-surface sticky bottom-20 md:bottom-5 mx-auto mt-auto w-fit z-40 max-w-full"
+      >
+        <button
+          type="button"
+          class="app-button modern-ctrl-sm px-3 text-[12px] whitespace-nowrap"
+          @click="toggleSelectAllFiltered"
+        >
+          {{ allFilteredSelected ? '取消全选' : '全选当前列表' }}
+        </button>
+        <span class="app-badge modern-ctrl-sm px-3 text-[12px] font-medium whitespace-nowrap">
+          已选 {{ selectedCount }} 项
+        </span>
+        <button
+          type="button"
+          class="app-button app-button-danger modern-ctrl-sm px-3 text-[12px] gap-1.5 whitespace-nowrap disabled:opacity-40"
+          :disabled="selectedCount === 0"
+          @click="batchDeleteSelected"
+        >
+          <AppIcon name="trash" :size="13" />
+          <span>删除选中</span>
+        </button>
+        <button
+          type="button"
+          class="app-button app-button-primary modern-ctrl-sm px-3.5 text-[12px] gap-1.5 whitespace-nowrap"
+          @click="toggleManagementMode"
+        >
+          <AppIcon name="check" :size="13" />
+          <span>完成</span>
+        </button>
+      </div>
+    </Transition>
   </div>
 </template>

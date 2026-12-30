@@ -236,7 +236,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="pt-3">
+  <div class="pt-3 min-h-[calc(100vh-9rem)] md:min-h-[calc(100vh-5.5rem)] flex flex-col">
     <!-- Row 1: Title & Primary Actions -->
     <div class="flex flex-wrap items-center justify-between gap-4 mb-3.5">
       <div class="min-w-0">
@@ -531,7 +531,7 @@ defineExpose({
     <div
       v-if="!loading && filteredBooks.length > 0 && viewMode === 'grid'"
       class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5"
-      :class="managementMode ? 'pb-28' : 'pb-10'"
+      :class="managementMode ? 'pb-6' : 'pb-10'"
     >
       <div
         v-for="book in filteredBooks"
@@ -678,7 +678,7 @@ defineExpose({
     <div
       v-if="!loading && filteredBooks.length > 0 && viewMode === 'list'"
       class="flex flex-col gap-2"
-      :class="managementMode ? 'pb-28' : 'pb-10'"
+      :class="managementMode ? 'pb-6' : 'pb-10'"
     >
       <div
         v-for="book in filteredBooks"
@@ -764,7 +764,7 @@ defineExpose({
       <div
         v-if="managementMode"
         data-testid="bookshelf-floating-batch-bar"
-        class="modern-floating-bar glass-floating-surface fixed left-1/2 -translate-x-1/2 bottom-20 md:bottom-5 z-40 max-w-[calc(100vw-2rem)]"
+        class="modern-floating-bar glass-floating-surface sticky bottom-20 md:bottom-5 mx-auto mt-auto w-fit z-40 max-w-full"
       >
         <span class="app-badge modern-ctrl-sm px-3 text-[12px] font-medium whitespace-nowrap">
           已选 {{ selectedCount }} 本

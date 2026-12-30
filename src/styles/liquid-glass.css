@@ -1,5 +1,14 @@
 /* Cross-platform Floating Glass Material Engine (Acrylic / Liquid Glass / Off) */
 
+:root[data-ui-mode="modern"] .glass-floating-surface:not(input):not(.fixed):not(.sticky):not(.modern-bottom-pill) {
+  position: relative;
+}
+
+:root[data-ui-mode="modern"] .glass-floating-surface:not(input) {
+  isolation: isolate;
+  overflow: hidden;
+}
+
 /* 1. Fluent 2 Acrylic (Windows 11 default) */
 :root[data-ui-mode="modern"][data-floating-glass="acrylic"] .glass-floating-surface {
   background: color-mix(in srgb, var(--app-surface-raised) 76%, transparent);

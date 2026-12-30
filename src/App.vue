@@ -479,7 +479,4 @@ watch([readingTimeTrackingEnabled, readingTimeStatsHidden], () => {
 </template>
 
 <style>
-@import './index.css';
-@import './styles/modern-shell.css';
-@import './styles/liquid-glass.css';
 </style>
