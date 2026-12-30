@@ -5,8 +5,14 @@ import { is } from '@electron-toolkit/utils'
 import { autoUpdater } from 'electron-updater'
 import { assertHttpUrl } from './ipcGuards'
 import { isPortableBuild } from './runtime'
+import {
+  applyNativeLiquidGlass,
+  isNativeLiquidGlassSupported,
+  updateNativeLiquidGlassAppearance,
+} from './macosGlass'
 
 let mainWindow: BrowserWindow | null = null
+let nativeThemeListenerAttached = false
 const MIN_DISPLAY_REFRESH_RATE = 24
 const MAX_DISPLAY_REFRESH_RATE = 360
 const DEFAULT_DISPLAY_REFRESH_RATE = 60
@@ -265,6 +271,7 @@ export function createWindow(): void {
   const isMac = process.platform === 'darwin'
   const isWin = process.platform === 'win32'
   const isOffscreenQa = process.env.PACILREAD_QA_OFFSCREEN === '1'
+  const wantsNativeGlass = isMac && !isOffscreenQa && isNativeLiquidGlassSupported()
 
   mainWindow = new BrowserWindow({
     width: saved?.width || 1200,
@@ -280,8 +287,9 @@ export function createWindow(): void {
     ...(isMac
       ? {
           trafficLightPosition: { x: 16, y: 17 },
-          vibrancy: isOffscreenQa ? undefined : ('under-window' as const),
+          vibrancy: isOffscreenQa || wantsNativeGlass ? undefined : ('under-window' as const),
           visualEffectState: 'followWindow' as const,
+          ...(wantsNativeGlass ? { backgroundColor: '#00000000' } : {}),
         }
       : {}),
     icon: windowIcon,
@@ -295,6 +303,22 @@ export function createWindow(): void {
       ...(isOffscreenQa ? { offscreen: true } : {}),
     }
   })
+
+  if (wantsNativeGlass) {
+    const applied = applyNativeLiquidGlass(mainWindow, nativeTheme.shouldUseDarkColors)
+    if (!applied) {
+      mainWindow.setVibrancy('under-window')
+    }
+  }
+
+  if (!nativeThemeListenerAttached) {
+    nativeThemeListenerAttached = true
+    nativeTheme.on('updated', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        updateNativeLiquidGlassAppearance(mainWindow, nativeTheme.shouldUseDarkColors)
+      }
+    })
+  }
   // mainWindow.on('ready-to-show', () => mainWindow?.show())
   mainWindow.on('resize', saveBoundsAndNotifyDisplay)
   mainWindow.on('move', saveBoundsAndNotifyDisplay)

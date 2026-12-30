@@ -25,6 +25,9 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(async () => {
+  if (process.env.PACILREAD_QA_OFFSCREEN === '1' && process.platform === 'darwin') {
+    app.dock?.hide()
+  }
   setupApplicationMenu()
   createWindow()
   screen.on('display-added', () => notifyDisplayRefreshRate(true))

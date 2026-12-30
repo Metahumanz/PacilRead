@@ -1,0 +1,307 @@
+#import <Cocoa/Cocoa.h>
+#import <objc/message.h>
+#include <node_api.h>
+#include <cstring>
+#include <string>
+
+namespace {
+
+NSString *const kGlassViewIdentifier = @"PacilReadNativeLiquidGlassView";
+
+Class GetGlassEffectViewClass() {
+  return NSClassFromString(@"NSGlassEffectView");
+}
+
+void RunOnMainSync(void (^block)(void)) {
+  if ([NSThread isMainThread]) {
+    block();
+  } else {
+    dispatch_sync(dispatch_get_main_queue(), block);
+  }
+}
+
+bool ExtractWindowAndContentView(
+    napi_env env,
+    napi_value bufferVal,
+    NSWindow *__strong *outWindow,
+    NSView *__strong *outContentView) {
+  bool isBuffer = false;
+  if (napi_is_buffer(env, bufferVal, &isBuffer) != napi_ok || !isBuffer) {
+    return false;
+  }
+
+  void *data = nullptr;
+  size_t length = 0;
+  if (napi_get_buffer_info(env, bufferVal, &data, &length) != napi_ok ||
+      data == nullptr || length < sizeof(void *)) {
+    return false;
+  }
+
+  void *rawPtr = nullptr;
+  std::memcpy(&rawPtr, data, sizeof(void *));
+  if (rawPtr == nullptr) {
+    return false;
+  }
+
+  id obj = (__bridge id)rawPtr;
+  if (obj == nil) {
+    return false;
+  }
+
+  if ([obj isKindOfClass:[NSWindow class]]) {
+    NSWindow *window = (NSWindow *)obj;
+    *outWindow = window;
+    *outContentView = [window contentView];
+    return *outContentView != nil;
+  }
+
+  if ([obj isKindOfClass:[NSView class]]) {
+    NSView *view = (NSView *)obj;
+    NSWindow *window = [view window];
+    *outWindow = window;
+    *outContentView = window != nil ? [window contentView] : view;
+    return *outContentView != nil;
+  }
+
+  return false;
+}
+
+NSView *FindExistingGlassView(NSView *contentView) {
+  if (contentView == nil) return nil;
+  for (NSView *subview in [contentView subviews]) {
+    if ([[subview identifier] isEqualToString:kGlassViewIdentifier]) {
+      return subview;
+    }
+  }
+  return nil;
+}
+
+void ApplyAppearanceToGlassView(NSView *glassView, bool dark) {
+  if (glassView == nil) return;
+  NSAppearanceName name = dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua;
+  NSAppearance *appearance = [NSAppearance appearanceNamed:name];
+  if (appearance != nil) {
+    [glassView setAppearance:appearance];
+  }
+}
+
+void ConfigureGlassViewProperties(
+    NSView *glassView,
+    NSInteger styleValue,
+    double cornerRadius,
+    bool hasTint,
+    double tintR,
+    double tintG,
+    double tintB,
+    double tintA) {
+  if (glassView == nil) return;
+
+  SEL setStyleSel = NSSelectorFromString(@"setStyle:");
+  if ([glassView respondsToSelector:setStyleSel]) {
+    ((void (*)(id, SEL, NSInteger))objc_msgSend)(glassView, setStyleSel, styleValue);
+  }
+
+  SEL setCornerRadiusSel = NSSelectorFromString(@"setCornerRadius:");
+  if ([glassView respondsToSelector:setCornerRadiusSel]) {
+    ((void (*)(id, SEL, CGFloat))objc_msgSend)(
+        glassView, setCornerRadiusSel, static_cast<CGFloat>(cornerRadius));
+  }
+
+  SEL setTintColorSel = NSSelectorFromString(@"setTintColor:");
+  if ([glassView respondsToSelector:setTintColorSel]) {
+    NSColor *tintColor = hasTint
+        ? [NSColor colorWithSRGBRed:tintR green:tintG blue:tintB alpha:tintA]
+        : nil;
+    ((void (*)(id, SEL, id))objc_msgSend)(glassView, setTintColorSel, tintColor);
+  }
+}
+
+bool ReadBoolOption(napi_env env, napi_value obj, const char *key, bool fallback) {
+  napi_valuetype type = napi_undefined;
+  if (napi_typeof(env, obj, &type) != napi_ok || type != napi_object) return fallback;
+  bool hasProp = false;
+  if (napi_has_named_property(env, obj, key, &hasProp) != napi_ok || !hasProp) return fallback;
+  napi_value val;
+  if (napi_get_named_property(env, obj, key, &val) != napi_ok) return fallback;
+  bool result = fallback;
+  if (napi_get_value_bool(env, val, &result) != napi_ok) return fallback;
+  return result;
+}
+
+double ReadDoubleOption(napi_env env, napi_value obj, const char *key, double fallback) {
+  napi_valuetype type = napi_undefined;
+  if (napi_typeof(env, obj, &type) != napi_ok || type != napi_object) return fallback;
+  bool hasProp = false;
+  if (napi_has_named_property(env, obj, key, &hasProp) != napi_ok || !hasProp) return fallback;
+  napi_value val;
+  if (napi_get_named_property(env, obj, key, &val) != napi_ok) return fallback;
+  double result = fallback;
+  if (napi_get_value_double(env, val, &result) != napi_ok) return fallback;
+  return result;
+}
+
+std::string ReadStringOption(napi_env env, napi_value obj, const char *key, const char *fallback) {
+  napi_valuetype type = napi_undefined;
+  if (napi_typeof(env, obj, &type) != napi_ok || type != napi_object) return fallback;
+  bool hasProp = false;
+  if (napi_has_named_property(env, obj, key, &hasProp) != napi_ok || !hasProp) return fallback;
+  napi_value val;
+  if (napi_get_named_property(env, obj, key, &val) != napi_ok) return fallback;
+  size_t len = 0;
+  if (napi_get_value_string_utf8(env, val, nullptr, 0, &len) != napi_ok) return fallback;
+  std::string out(len, '\0');
+  if (napi_get_value_string_utf8(env, val, out.data(), len + 1, &len) != napi_ok) return fallback;
+  return out;
+}
+
+napi_value IsSupported(napi_env env, napi_callback_info /*info*/) {
+  bool supported = GetGlassEffectViewClass() != nil;
+  napi_value result;
+  napi_get_boolean(env, supported, &result);
+  return result;
+}
+
+napi_value GetStatus(napi_env env, napi_callback_info /*info*/) {
+  Class glassClass = GetGlassEffectViewClass();
+  bool supported = glassClass != nil;
+  NSOperatingSystemVersion osVer = [[NSProcessInfo processInfo] operatingSystemVersion];
+  std::string versionStr =
+      std::to_string(osVer.majorVersion) + "." +
+      std::to_string(osVer.minorVersion) + "." +
+      std::to_string(osVer.patchVersion);
+
+  napi_value obj;
+  napi_create_object(env, &obj);
+
+  napi_value supportedVal;
+  napi_get_boolean(env, supported, &supportedVal);
+  napi_set_named_property(env, obj, "supported", supportedVal);
+
+  napi_value classNameVal;
+  napi_create_string_utf8(env, supported ? "NSGlassEffectView" : "", NAPI_AUTO_LENGTH, &classNameVal);
+  napi_set_named_property(env, obj, "className", classNameVal);
+
+  napi_value osVersionVal;
+  napi_create_string_utf8(env, versionStr.c_str(), NAPI_AUTO_LENGTH, &osVersionVal);
+  napi_set_named_property(env, obj, "osVersion", osVersionVal);
+
+  return obj;
+}
+
+napi_value ApplyToWindow(napi_env env, napi_callback_info info) {
+  size_t argc = 2;
+  napi_value argv[2] = {nullptr, nullptr};
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+
+  napi_value falseVal;
+  napi_get_boolean(env, false, &falseVal);
+
+  Class glassClass = GetGlassEffectViewClass();
+  if (glassClass == nil || argc < 1) {
+    return falseVal;
+  }
+
+  bool dark = false;
+  double cornerRadius = 0.0;
+  std::string styleStr = "regular";
+  if (argc >= 2 && argv[1] != nullptr) {
+    dark = ReadBoolOption(env, argv[1], "dark", false);
+    cornerRadius = ReadDoubleOption(env, argv[1], "cornerRadius", 0.0);
+    styleStr = ReadStringOption(env, argv[1], "style", "regular");
+  }
+  NSInteger styleValue = (styleStr == "clear") ? 1 : 0;
+
+  __block bool applied = false;
+  __block NSWindow *window = nil;
+  __block NSView *contentView = nil;
+
+  // Extract raw handle first on caller thread (Electron main process runs on JS/main thread)
+  if (!ExtractWindowAndContentView(env, argv[0], &window, &contentView)) {
+    return falseVal;
+  }
+
+  RunOnMainSync(^{
+    @autoreleasepool {
+      if (contentView == nil) return;
+
+      if (window != nil) {
+        [window setOpaque:NO];
+        [window setBackgroundColor:[NSColor clearColor]];
+      }
+
+      NSView *glassView = FindExistingGlassView(contentView);
+      if (glassView == nil) {
+        id instance = [[glassClass alloc] initWithFrame:[contentView bounds]];
+        if (![instance isKindOfClass:[NSView class]]) return;
+        glassView = (NSView *)instance;
+        [glassView setIdentifier:kGlassViewIdentifier];
+        [glassView setAutoresizingMask:(NSViewWidthSizable | NSViewHeightSizable)];
+        [contentView addSubview:glassView positioned:NSWindowBelow relativeTo:nil];
+      } else {
+        [glassView setFrame:[contentView bounds]];
+      }
+
+      ConfigureGlassViewProperties(glassView, styleValue, cornerRadius, false, 0, 0, 0, 0);
+      ApplyAppearanceToGlassView(glassView, dark);
+      applied = true;
+    }
+  });
+
+  napi_value result;
+  napi_get_boolean(env, applied, &result);
+  return result;
+}
+
+napi_value UpdateAppearance(napi_env env, napi_callback_info info) {
+  size_t argc = 2;
+  napi_value argv[2] = {nullptr, nullptr};
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+
+  napi_value falseVal;
+  napi_get_boolean(env, false, &falseVal);
+
+  if (GetGlassEffectViewClass() == nil || argc < 2) {
+    return falseVal;
+  }
+
+  bool dark = false;
+  if (napi_get_value_bool(env, argv[1], &dark) != napi_ok) {
+    return falseVal;
+  }
+
+  __block NSWindow *window = nil;
+  __block NSView *contentView = nil;
+  if (!ExtractWindowAndContentView(env, argv[0], &window, &contentView)) {
+    return falseVal;
+  }
+
+  __block bool updated = false;
+  RunOnMainSync(^{
+    @autoreleasepool {
+      NSView *glassView = FindExistingGlassView(contentView);
+      if (glassView != nil) {
+        ApplyAppearanceToGlassView(glassView, dark);
+        updated = true;
+      }
+    }
+  });
+
+  napi_value result;
+  napi_get_boolean(env, updated, &result);
+  return result;
+}
+
+napi_value Init(napi_env env, napi_value exports) {
+  napi_property_descriptor props[] = {
+      {"isSupported", nullptr, IsSupported, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"getStatus", nullptr, GetStatus, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"applyToWindow", nullptr, ApplyToWindow, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"updateAppearance", nullptr, UpdateAppearance, nullptr, nullptr, nullptr, napi_default, nullptr},
+  };
+  napi_define_properties(env, exports, sizeof(props) / sizeof(props[0]), props);
+  return exports;
+}
+
+}  // namespace
+
+NAPI_MODULE(NODE_GYP_MODULE_NAME, Init)
