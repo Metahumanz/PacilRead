@@ -242,6 +242,35 @@ const handleMenuAction = async (action: string) => {
 }
 
 const handleGlobalKeydown = (e: KeyboardEvent) => {
+  const target = e.target as HTMLElement | null
+  const isEditable = Boolean(
+    target
+    && (
+      target.tagName === 'INPUT'
+      || target.tagName === 'TEXTAREA'
+      || target.tagName === 'SELECT'
+      || target.isContentEditable
+    ),
+  )
+
+  if (!isMacOS.value && e.ctrlKey && !e.altKey && !e.metaKey && !isEditable) {
+    if (e.key === ',') {
+      e.preventDefault()
+      void handleMenuAction('open-settings')
+      return
+    }
+    if (e.key === '\\' || e.code === 'Backslash') {
+      e.preventDefault()
+      void handleMenuAction('toggle-sidebar')
+      return
+    }
+    if (e.key.toLowerCase() === 'o') {
+      e.preventDefault()
+      void handleMenuAction(e.shiftKey ? 'import-folder' : 'import-book')
+      return
+    }
+  }
+
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && currentView.value === 'bookshelf') {
     e.preventDefault()
     bookshelfViewRef.value?.focusSearch()

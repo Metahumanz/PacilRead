@@ -368,7 +368,7 @@ const handleUndoAppSync = async () => {
                   class="px-3.5 py-2 rounded-lg text-[12px] font-semibold shrink-0"
                   :style="{
                     background: previewStyles.accent,
-                    color: '#ffffff',
+                    color: 'var(--app-text-on-primary)',
                   }"
                 >
                   主强调按钮
@@ -514,7 +514,7 @@ const handleUndoAppSync = async () => {
             min="20"
             max="100"
             step="1"
-            class="w-full mt-4 h-1.5 rounded-full appearance-none cursor-pointer accent-[var(--app-accent)]"
+            class="w-full mt-4 h-1.5 rounded-full appearance-none cursor-pointer bg-[var(--app-surface-secondary)] border border-[var(--app-border)] accent-[var(--app-accent)]"
             @change="setGlassOpacityPercent(glassOpacityPercent)"
           />
         </div>

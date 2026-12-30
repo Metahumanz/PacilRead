@@ -1009,6 +1009,7 @@ function scanBookFolderJson(folderPath: string, maxFiles = 500): ScannedFolderBo
     contentSha256: book.contentSha256,
   }))
 
+  const seenCandidates = [...existingCandidates]
   const collected: ScannedFolderBook[] = []
 
   const walk = (currentDir: string, relativeSegments: string[]) => {
@@ -1040,12 +1041,14 @@ function scanBookFolderJson(folderPath: string, maxFiles = 500): ScannedFolderBo
       const parsed = parseBookNameAndAuthor(entry.name)
       const title = parsed.title || entry.name.replace(/\.[^/.]+$/, '')
       const contentSha256 = sha256File(fullPath)
-      const duplicateMatch = detectDuplicates(existingCandidates, [{
+      const candidate = {
         key: fullPath,
         title,
         author: parsed.author,
         contentSha256,
-      }]).get(fullPath) || null
+      }
+      const duplicateMatch = detectDuplicates(seenCandidates, [candidate]).get(fullPath) || null
+      seenCandidates.push(candidate)
 
       const relativePath = [...relativeSegments, entry.name].join('/')
       const relativeDirectory = relativeSegments.join('/')

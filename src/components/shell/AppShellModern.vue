@@ -114,15 +114,16 @@ defineProps<{
           ? 'rounded-none mt-0'
           : isWindowMaximized || useBottomNav
             ? 'rounded-none mt-0'
-            : 'rounded-tl-xl mt-1.5',
-        useBottomNav ? 'home-main-bottom' : ''
+            : 'rounded-tl-xl mt-0',
+        isWindowMaximized ? 'is-maximized' : '',
+        useBottomNav ? 'home-main-bottom is-bottom-nav' : ''
       ]"
     >
       <!-- Draggable Titlebar Region -->
       <div
         :class="[
           'h-10 max-h-10 w-full window-drag shrink-0 flex items-center justify-between relative',
-          isMacOS && useBottomNav ? 'pl-[84px] pr-4' : 'px-3'
+          isMacOS && useBottomNav ? 'pl-[84px] pr-4' : isMacOS ? 'px-3' : 'pl-3 pr-0'
         ]"
       >
         <div v-if="isMacOS && useBottomNav" class="flex items-center gap-2 pointer-events-none select-none">
@@ -134,14 +135,14 @@ defineProps<{
         <div v-else></div>
 
         <!-- Windows 11 Fluent Caption Controls -->
-        <div v-if="!isMacOS" class="flex items-center h-10 no-drag -mr-3">
+        <div v-if="!isMacOS" class="flex items-center h-10 no-drag shrink-0">
           <button
             type="button"
             class="app-window-button w-[46px] h-10 flex items-center justify-center cursor-pointer"
             title="最小化"
             @click="onMinimize"
           >
-            <AppIcon name="win-minimize" :size="13" :stroke-width="1.5" />
+            <AppIcon name="win-minimize" :size="12" :stroke-width="1.2" />
           </button>
           <button
             type="button"
@@ -149,7 +150,7 @@ defineProps<{
             :title="isWindowMaximized ? '还原' : '最大化'"
             @click="onToggleMaximize"
           >
-            <AppIcon :name="isWindowMaximized ? 'win-restore' : 'win-maximize'" :size="12" :stroke-width="1.5" />
+            <AppIcon :name="isWindowMaximized ? 'win-restore' : 'win-maximize'" :size="11" :stroke-width="1.2" />
           </button>
           <button
             type="button"
@@ -157,7 +158,7 @@ defineProps<{
             title="关闭"
             @click="onClose"
           >
-            <AppIcon name="win-close" :size="13" :stroke-width="1.5" />
+            <AppIcon name="win-close" :size="12" :stroke-width="1.2" />
           </button>
         </div>
       </div>

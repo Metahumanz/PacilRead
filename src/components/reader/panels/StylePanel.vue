@@ -235,8 +235,7 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
         <button
           v-if="canUndoAppSync"
           @click="handleUndoAppTheme"
-          class="s-btn"
-          style="background: transparent; border: 1px solid currentColor; opacity: 0.8;"
+          class="s-btn-ghost"
         >
           撤销
         </button>
@@ -280,6 +279,8 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
 .flex-1 { flex:1; }
 .s-btn { padding:6px 12px; border-radius:8px; background:#3b82f6; border:none; color:white; font-size:12px; font-weight:700; cursor:pointer; transition:all .2s; }
 .s-btn:hover { background:#2563eb; }
+.s-btn-ghost { padding:6px 12px; border-radius:8px; background:transparent; border:1px solid rgba(255,255,255,0.28); color:rgba(255,255,255,0.88); font-size:12px; font-weight:600; cursor:pointer; transition:all .2s; }
+.s-btn-ghost:hover { background:rgba(255,255,255,0.1); color:white; }
 .theme-list { display:flex; flex-wrap:wrap; gap:8px; flex:1; }
 .theme-tag { display:flex; align-items:center; background:rgba(255,255,255,0.08); border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.1); }
 .theme-n { padding:4px 8px; font-size:11px; color:white; background:none; border:none; cursor:pointer; }

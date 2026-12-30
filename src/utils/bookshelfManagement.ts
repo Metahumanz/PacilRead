@@ -93,15 +93,18 @@ export function extractFolderTags(relativePathSegments: string[], maxLength = 24
   const seen = new Set<string>()
   const result: string[] = []
   const safeMax = Math.max(1, Math.floor(maxLength))
-  for (const rawSegment of relativePathSegments) {
-    const trimmed = String(rawSegment || '').trim()
-    if (!trimmed || trimmed.startsWith('.')) continue
-    const collapsed = trimmed.replace(/\s+/g, ' ').trim()
-    if (!collapsed || collapsed.startsWith('.')) continue
-    const clipped = collapsed.slice(0, safeMax).trim()
-    if (!clipped || seen.has(clipped)) continue
-    seen.add(clipped)
-    result.push(clipped)
+  for (const rawEntry of relativePathSegments) {
+    const splitSegments = String(rawEntry || '').split(/[\\/]+/)
+    for (const rawSegment of splitSegments) {
+      const trimmed = rawSegment.trim()
+      if (!trimmed || trimmed.startsWith('.') || /^[a-zA-Z]:$/.test(trimmed)) continue
+      const collapsed = trimmed.replace(/\s+/g, ' ').trim()
+      if (!collapsed || collapsed.startsWith('.') || /^[a-zA-Z]:$/.test(collapsed)) continue
+      const clipped = collapsed.slice(0, safeMax).trim()
+      if (!clipped || seen.has(clipped)) continue
+      seen.add(clipped)
+      result.push(clipped)
+    }
   }
   return result
 }

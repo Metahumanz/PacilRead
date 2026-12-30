@@ -64,8 +64,38 @@
 
 :root[data-ui-mode="modern"][data-platform="win"] .modern-main-surface {
   background: var(--app-surface);
-  border-top: 1px solid color-mix(in srgb, var(--app-border) 72%, transparent);
+  border-top: none;
   border-left: 1px solid color-mix(in srgb, var(--app-border) 72%, transparent);
+}
+
+:root[data-ui-mode="modern"][data-platform="win"] .modern-main-surface.is-bottom-nav {
+  border-left: none;
+}
+
+:root[data-ui-mode="modern"][data-platform="win"] .modern-main-surface.is-maximized {
+  border-top: none;
+  border-radius: 0;
+}
+
+:root[data-ui-mode="modern"][data-platform="win"] .app-window-button {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 40px;
+}
+
+:root[data-ui-mode="modern"][data-platform="win"] .app-window-button:hover {
+  background: color-mix(in srgb, var(--app-text) 8%, transparent);
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"][data-platform="win"] .app-window-close:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+:root[data-ui-mode="modern"][data-platform="win"] .app-window-close:active {
+  background: #b3261a;
+  color: #ffffff;
 }
 
 /* Common Modern Surfaces & Controls */
@@ -329,6 +359,17 @@
 :root[data-ui-mode="modern"] .reader-overlay-card .search-go:hover,
 :root[data-ui-mode="modern"] .reader-overlay-card .rule-add-btn:hover {
   background: var(--app-accent-hover);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .s-btn-ghost {
+  background: var(--app-surface-secondary);
+  border: 1px solid var(--app-border);
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .s-btn-ghost:hover {
+  background: color-mix(in srgb, var(--app-accent) 10%, var(--app-surface-secondary));
+  border-color: color-mix(in srgb, var(--app-accent) 45%, var(--app-border));
 }
 
 :root[data-ui-mode="modern"] .reader-overlay-card .theme-tag {

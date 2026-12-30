@@ -1018,6 +1018,14 @@ assert.deepEqual(
   plain(bookshelfManagement.extractFolderTags(['  科幻  ', '.hidden', '赛博   朋克', '科幻', '这是一个超过二十四个字符的超级长目录名称测试一下截断'])),
   ['科幻', '赛博 朋克', '这是一个超过二十四个字符的超级长目录名称测试一下'],
 )
+assert.deepEqual(
+  plain(bookshelfManagement.extractFolderTags(['D:\\Books\\科幻\\经典\\.hidden\\赛博 朋克'])),
+  ['Books', '科幻', '经典', '赛博 朋克'],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.extractFolderTags(['科幻\\经典', '.git\\sub'])),
+  ['科幻', '经典', 'sub'],
+)
 assert.equal(bookshelfManagement.toggleTagInCommaString('科幻, 历史', '长篇'), '科幻, 历史, 长篇')
 assert.equal(bookshelfManagement.toggleTagInCommaString('科幻, 历史', '科幻'), '历史')
 assert.equal(bookshelfManagement.clearSpecificSeriesFromValue('地球往事', ['凡人流', '地球往事']), true)
