@@ -1067,6 +1067,69 @@ assert.equal(bookshelfManagement.toggleTagInCommaString('科幻, 历史', '科�
 assert.equal(bookshelfManagement.clearSpecificSeriesFromValue('地球往事', ['凡人流', '地球往事']), true)
 assert.equal(bookshelfManagement.clearSpecificSeriesFromValue('沙丘', ['凡人流', '地球往事']), false)
 
+// Phase 4 M6 tests: sorting, format badge, failed import retry, filter defaults & glass material helpers
+const sortSample = [
+  { title: '乙书', pinned: false, lastReadAt: 200, progressIndex: 1, chapterCount: 10, readingStatus: 'reading' },
+  { title: '丙书', pinned: true, lastReadAt: 50, progressIndex: 0, chapterCount: 10, readingStatus: 'unread' },
+  { title: '甲书', pinned: false, lastReadAt: 100, progressIndex: 8, chapterCount: 10, readingStatus: 'reading' },
+  { title: '丁书', pinned: false, lastReadAt: 150, progressIndex: 2, chapterCount: 10, readingStatus: 'finished' },
+]
+assert.deepEqual(
+  plain(bookshelfManagement.sortBookshelfBooks(sortSample, 'recent').map(b => b.title)),
+  ['丙书', '乙书', '丁书', '甲书'],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.sortBookshelfBooks(sortSample, 'title').map(b => b.title)),
+  ['丙书', '丁书', '甲书', '乙书'],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.sortBookshelfBooks(sortSample, 'progress').map(b => b.title)),
+  ['丙书', '丁书', '甲书', '乙书'],
+)
+assert.equal(bookshelfManagement.normalizeBookshelfSortOrder('unknown'), 'recent')
+assert.equal(bookshelfManagement.normalizeBookshelfSortOrder('progress'), 'progress')
+
+assert.equal(bookshelfManagement.getBookFormatBadge('/Users/demo/books/novel.epub'), 'EPUB')
+assert.equal(bookshelfManagement.getBookFormatBadge('C:\\Books\\Story.TXT'), 'TXT')
+assert.equal(bookshelfManagement.getBookFormatBadge('/tmp/paper.Pdf'), 'PDF')
+assert.equal(bookshelfManagement.getBookFormatBadge('/tmp/noext'), '')
+assert.equal(bookshelfManagement.getBookFormatBadge(null), '')
+
+assert.deepEqual(
+  plain(bookshelfManagement.collectFailedImportPaths([
+    { filePath: '/a.txt', fileName: 'a.txt', status: 'imported' },
+    { filePath: '/b.epub', fileName: 'b.epub', status: 'failed', reason: 'bad zip' },
+    { filePath: '/c.txt', fileName: 'c.txt', status: 'skipped' },
+    { filePath: '/b.epub', fileName: 'b.epub', status: 'failed', reason: 'bad zip' },
+    { filePath: '/d.pdf', fileName: 'd.pdf', status: 'failed', reason: 'corrupt' },
+  ])),
+  ['/b.epub', '/d.pdf'],
+)
+
+const pinTagDef = settingsSchema.SETTINGS_SCHEMA.find(def => def.key === 'bookshelf_pin_tag_filter')
+const pinSeriesDef = settingsSchema.SETTINGS_SCHEMA.find(def => def.key === 'bookshelf_pin_series_filter')
+const pinStatusDef = settingsSchema.SETTINGS_SCHEMA.find(def => def.key === 'bookshelf_pin_status_filter')
+assert.equal(settingsSchema.readSetting({}, pinTagDef), false)
+assert.equal(settingsSchema.readSetting({}, pinSeriesDef), false)
+assert.equal(settingsSchema.readSetting({}, pinStatusDef), false)
+assert.equal(settingsSchema.readSetting({ bookshelf_pin_tag_filter: 'true' }, pinTagDef), true)
+assert.equal(settingsSchema.readSetting({ bookshelf_pin_status_filter: 'true' }, pinStatusDef), true)
+
+const platformGlass = loadTsModule('src/utils/platformGlass.ts')
+assert.equal(platformGlass.normalizeWinBackgroundMaterial('mica'), 'mica')
+assert.equal(platformGlass.normalizeWinBackgroundMaterial('tabbed'), 'tabbed')
+assert.equal(platformGlass.normalizeWinBackgroundMaterial('acrylic'), 'acrylic')
+assert.equal(platformGlass.normalizeWinBackgroundMaterial('none'), 'none')
+assert.equal(platformGlass.normalizeWinBackgroundMaterial('invalid'), 'mica')
+assert.equal(platformGlass.normalizeFloatingGlassMode('liquid'), 'liquid')
+assert.equal(platformGlass.normalizeFloatingGlassMode('acrylic'), 'acrylic')
+assert.equal(platformGlass.normalizeFloatingGlassMode('off'), 'off')
+assert.equal(platformGlass.normalizeFloatingGlassMode('other'), null)
+assert.equal(platformGlass.resolveDefaultFloatingGlassMode('mac'), 'liquid')
+assert.equal(platformGlass.resolveDefaultFloatingGlassMode('darwin'), 'liquid')
+assert.equal(platformGlass.resolveDefaultFloatingGlassMode('win'), 'acrylic')
+assert.equal(platformGlass.resolveDefaultFloatingGlassMode('linux'), 'acrylic')
+
 if (process.env.PACILREAD_IDENTITY_SNAPSHOT) {
   const snapshotDir = process.env.PACILREAD_IDENTITY_SNAPSHOT
   const snapshot = (name) => JSON.parse(readFileSync(resolve(snapshotDir, name), 'utf8'))

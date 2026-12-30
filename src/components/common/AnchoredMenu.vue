@@ -124,6 +124,7 @@ const handleKeydown = (event: KeyboardEvent) => {
   if (!props.open) return
   if (event.key === 'Escape') {
     event.preventDefault()
+    event.stopImmediatePropagation()
     event.stopPropagation()
     closeAndRestoreFocus()
   }

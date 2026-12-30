@@ -1624,6 +1624,7 @@ const shouldBlockReaderShortcuts = (target: EventTarget | null) => (
 const handleKeydown = (e: KeyboardEvent) => {
   const k = e.key
   if (k === 'Escape') {
+    if (document.querySelector('[role="menu"]')) return
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation()
     if (showSelectionMenu.value) { showSelectionMenu.value = false; return }
     if (showSharePreview.value) { showSharePreview.value = false; return }

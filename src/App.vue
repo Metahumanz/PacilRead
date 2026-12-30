@@ -280,6 +280,9 @@ const handleGlobalKeydown = (e: KeyboardEvent) => {
   }
 
   if (e.key === 'Escape') {
+    if (e.defaultPrevented || document.querySelector('[role="menu"]')) {
+      return
+    }
     if (showQuitConfirm.value) {
       window.electronAPI.app.quit()
       return
