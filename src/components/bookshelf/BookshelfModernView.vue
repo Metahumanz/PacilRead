@@ -1,20 +1,41 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import BookCover from '../common/BookCover.vue'
 import AppIcon from '../common/AppIcon.vue'
+import AnchoredMenu, { type AnchoredMenuItem } from '../common/AnchoredMenu.vue'
 import BookshelfFilterBar from './BookshelfFilterBar.vue'
 import AllTagsDialog from './AllTagsDialog.vue'
 import BookMetadataDialog from './BookMetadataDialog.vue'
 import FolderImportDialog from './FolderImportDialog.vue'
 import ExistingTagSuggestionRow from './ExistingTagSuggestionRow.vue'
-import { toggleTagInCommaString } from '../../utils/bookshelfManagement'
-import type { UseBookshelfReturn } from '../../composables/useBookshelf'
+import {
+  getBookFormatBadge,
+  toggleTagInCommaString,
+  type BookshelfSortOrder,
+} from '../../utils/bookshelfManagement'
+import type { BookDisplay, UseBookshelfReturn } from '../../composables/useBookshelf'
 
 const props = defineProps<{
   bookshelf: UseBookshelfReturn
 }>()
 
 const searchInputRef = ref<HTMLInputElement | null>(null)
+const addMenuButtonRef = ref<HTMLElement | null>(null)
+const sortMenuButtonRef = ref<HTMLElement | null>(null)
+
+const showAddMenu = ref(false)
+const showSortMenu = ref(false)
+const contextMenuState = ref<{
+  open: boolean
+  book: BookDisplay | null
+  anchorEl: HTMLElement | null
+  point: { x: number; y: number } | null
+}>({
+  open: false,
+  book: null,
+  anchorEl: null,
+  point: null,
+})
 
 const {
   books,
@@ -23,8 +44,7 @@ const {
   managementMode,
   selectedBookIds,
   selectedTags,
-  selectedSeries,
-  selectedStatus,
+  showFilterPanel,
   batchWorking,
   showBatchClassification,
   classificationStep,
@@ -35,19 +55,24 @@ const {
   selectedBooksSeriesList,
   searchQuery,
   viewMode,
+  bookshelfSortOrder,
   bookshelfShowAddEntry,
   filteredBooks,
   tagCounts,
-  availableSeries,
   hasActiveFilters,
   selectedCount,
+  allFilteredSelected,
   bookshelfStatusText,
   addBook,
   openFolderImport,
   toggleSelectedTag,
   setViewMode,
+  toggleFilterPanel,
+  setSortOrder,
   setManagementMode,
+  toggleSelectAllFiltered,
   handleBookClick,
+  openBook,
   openBookMetadataEditor,
   clearFilters,
   openBatchClassification,
@@ -58,6 +83,7 @@ const {
   submitClassificationStatus,
   batchDelete,
   batchExport,
+  exportSingleBook,
   deleteBook,
   setCover,
   removeCover,
@@ -66,6 +92,122 @@ const {
   formatChapter,
   formatProgressPercent,
 } = props.bookshelf
+
+const activeFilterBadgeCount = computed(() => {
+  let count = selectedTags.value.length
+  if (props.bookshelf.selectedSeries.value) count++
+  if (props.bookshelf.selectedStatus.value) count++
+  return count
+})
+
+const addMenuItems = computed<AnchoredMenuItem[]>(() => [
+  {
+    key: 'import-file',
+    label: '导入电子书文件',
+    icon: 'file-plus',
+    onSelect: () => { void addBook() },
+  },
+  {
+    key: 'import-folder',
+    label: '导入文件夹',
+    icon: 'folder-plus',
+    onSelect: () => { void openFolderImport() },
+  },
+])
+
+const sortMenuItems = computed<AnchoredMenuItem[]>(() => {
+  const options: Array<{ key: BookshelfSortOrder; label: string }> = [
+    { key: 'recent', label: '最近阅读' },
+    { key: 'title', label: '书名' },
+    { key: 'progress', label: '阅读进度' },
+  ]
+  return options.map(opt => ({
+    key: opt.key,
+    label: opt.label,
+    active: bookshelfSortOrder.value === opt.key,
+    onSelect: () => { void setSortOrder(opt.key) },
+  }))
+})
+
+const bookMenuItems = computed<AnchoredMenuItem[]>(() => {
+  const book = contextMenuState.value.book
+  if (!book) return []
+  return [
+    {
+      key: 'open',
+      label: '打开阅读',
+      icon: 'book-open',
+      onSelect: () => { openBook(book.id) },
+    },
+    {
+      key: 'edit',
+      label: '编辑信息与标签',
+      icon: 'tag',
+      onSelect: () => openBookMetadataEditor(book),
+    },
+    {
+      key: 'pin',
+      label: book.pinned ? '取消置顶' : '置顶',
+      icon: 'pin',
+      onSelect: () => { void togglePin(book) },
+    },
+    {
+      key: 'set-cover',
+      label: '设置封面',
+      icon: 'image',
+      onSelect: () => { void setCover(book.id) },
+    },
+    {
+      key: 'remove-cover',
+      label: '移除封面',
+      icon: 'x',
+      disabled: !book.coverFile,
+      onSelect: () => { void removeCover(book.id) },
+    },
+    {
+      key: 'export',
+      label: '导出书籍',
+      icon: 'download',
+      onSelect: () => { void exportSingleBook(book.id) },
+    },
+    {
+      key: 'delete',
+      label: '删除书籍',
+      icon: 'trash',
+      danger: true,
+      dividerBefore: true,
+      onSelect: () => { void deleteBook(book.id) },
+    },
+  ]
+})
+
+const openBookCardMenu = (book: BookDisplay, event: MouseEvent) => {
+  const target = event.currentTarget as HTMLElement | null
+  contextMenuState.value = {
+    open: true,
+    book,
+    anchorEl: target,
+    point: null,
+  }
+}
+
+const openBookContextMenu = (book: BookDisplay, event: MouseEvent) => {
+  contextMenuState.value = {
+    open: true,
+    book,
+    anchorEl: null,
+    point: { x: event.clientX, y: event.clientY },
+  }
+}
+
+const closeBookContextMenu = () => {
+  contextMenuState.value = {
+    open: false,
+    book: null,
+    anchorEl: null,
+    point: null,
+  }
+}
 
 const statusBadgeLabel = (status: string) => {
   if (status === 'finished') return '已读完'
@@ -95,157 +237,157 @@ defineExpose({
 
 <template>
   <div class="pt-3">
-    <!-- Modern Header Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+    <!-- Row 1: Title & Primary Actions -->
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-3.5">
       <div class="min-w-0">
         <h2 class="app-title text-[22px] font-semibold tracking-tight">我的书架</h2>
         <p class="app-muted text-[12.5px] mt-0.5">{{ bookshelfStatusText }}</p>
       </div>
 
-      <div class="flex flex-1 max-w-[38rem] items-center gap-2 min-w-[260px] justify-end">
-        <!-- Search Input -->
-        <div class="relative flex-1 max-w-[240px] sm:max-w-[270px]">
-          <AppIcon
-            name="search"
-            :size="15"
-            class="absolute left-3 top-1/2 -translate-y-1/2 opacity-55 pointer-events-none"
-          />
-          <input
-            ref="searchInputRef"
-            v-model="searchQuery"
-            type="text"
-            placeholder="搜索书名、作者或标签..."
-            class="app-input w-full pl-9 pr-8 py-1.5 text-[13px]"
-          />
-          <button
-            v-if="searchQuery"
-            type="button"
-            class="app-icon-button absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center"
-            title="清空搜索"
-            @click="searchQuery = ''"
-          >
-            <AppIcon name="x" :size="12" />
-          </button>
-        </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          data-testid="toggle-management-mode"
+          class="app-button modern-ctrl-md px-3.5 text-[13px] gap-1.5"
+          :class="{ 'app-button-primary': managementMode }"
+          @click="setManagementMode(!managementMode)"
+        >
+          <AppIcon :name="managementMode ? 'check' : 'sliders'" :size="14" />
+          <span class="whitespace-nowrap">{{ managementMode ? '完成' : '管理' }}</span>
+        </button>
 
-        <!-- View Mode Segmented Switch -->
-        <div class="app-card flex items-center p-0.5 gap-0.5 shrink-0 !rounded-[10px]">
+        <button
+          v-if="bookshelfShowAddEntry && !managementMode"
+          ref="addMenuButtonRef"
+          type="button"
+          data-testid="bookshelf-add-menu-trigger"
+          :disabled="importing"
+          class="app-button app-button-primary modern-ctrl-md px-3.5 text-[13px] gap-1.5 disabled:opacity-45"
+          @click="showAddMenu = !showAddMenu"
+        >
+          <AppIcon v-if="importing" name="loader" :size="14" class="animate-spin" />
+          <AppIcon v-else name="plus" :size="14" />
+          <span class="whitespace-nowrap">{{ importing ? '导入中...' : '添加' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Row 2: Search & Icon-only Utility Group -->
+    <div class="flex items-center gap-2.5 mb-4">
+      <div class="relative flex-1 min-w-0">
+        <AppIcon
+          name="search"
+          :size="15"
+          class="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-55 pointer-events-none z-10"
+        />
+        <input
+          ref="searchInputRef"
+          v-model="searchQuery"
+          type="text"
+          placeholder="搜索书名、作者或标签..."
+          class="app-input glass-floating-surface modern-ctrl-md w-full !rounded-full pl-9 pr-9 text-[13px]"
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="app-icon-button absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full"
+          title="清空搜索"
+          aria-label="清空搜索"
+          @click="searchQuery = ''"
+        >
+          <AppIcon name="x" :size="12" />
+        </button>
+      </div>
+
+      <!-- Pure Icon Utility Group (All strictly 36px high) -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          data-testid="bookshelf-filter-toggle"
+          class="app-button modern-icon-btn-md relative"
+          :class="{ 'app-button-primary': showFilterPanel || hasActiveFilters }"
+          title="筛选书籍"
+          aria-label="筛选书籍"
+          @click="toggleFilterPanel"
+        >
+          <AppIcon name="filter" :size="15" />
+          <span
+            v-if="activeFilterBadgeCount > 0"
+            class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--app-accent)] text-[var(--app-text-on-primary)] text-[10px] font-semibold leading-none flex items-center justify-center ring-2 ring-[var(--app-surface)]"
+          >
+            {{ activeFilterBadgeCount }}
+          </span>
+        </button>
+
+        <button
+          ref="sortMenuButtonRef"
+          type="button"
+          data-testid="bookshelf-sort-trigger"
+          class="app-button modern-icon-btn-md"
+          :class="{ 'app-button-primary': showSortMenu }"
+          title="排序方式"
+          aria-label="排序方式"
+          @click="showSortMenu = !showSortMenu"
+        >
+          <AppIcon name="arrow-up-down" :size="15" />
+        </button>
+
+        <div class="app-card modern-segmented shrink-0" role="group" aria-label="视图模式">
           <button
             type="button"
-            class="p-1.5 rounded-[8px] transition-colors flex items-center justify-center"
+            class="modern-segmented-btn"
             :class="viewMode === 'grid' ? 'bg-[var(--app-accent)] text-[var(--app-text-on-primary)]' : 'app-muted hover:text-[var(--app-text)]'"
             title="网格视图"
+            aria-label="网格视图"
             @click="setViewMode('grid')"
           >
             <AppIcon name="grid" :size="15" />
           </button>
           <button
             type="button"
-            class="p-1.5 rounded-[8px] transition-colors flex items-center justify-center"
+            class="modern-segmented-btn"
             :class="viewMode === 'list' ? 'bg-[var(--app-accent)] text-[var(--app-text-on-primary)]' : 'app-muted hover:text-[var(--app-text)]'"
             title="列表视图"
+            aria-label="列表视图"
             @click="setViewMode('list')"
           >
             <AppIcon name="list" :size="15" />
           </button>
         </div>
-
-        <button
-          type="button"
-          class="app-button px-3 py-1.5 shrink-0 text-[13px] flex items-center gap-1.5"
-          :class="{ 'app-button-primary': managementMode }"
-          @click="setManagementMode(!managementMode)"
-        >
-          <AppIcon :name="managementMode ? 'check' : 'sliders'" :size="14" />
-          <span>{{ managementMode ? '完成' : '管理' }}</span>
-        </button>
-
-        <button
-          v-if="bookshelfShowAddEntry && !managementMode"
-          type="button"
-          data-testid="open-folder-import"
-          class="app-button px-3 py-1.5 shrink-0 text-[13px] flex items-center gap-1.5"
-          title="从文件夹批量导入书籍并提取目录标签"
-          @click="openFolderImport"
-        >
-          <AppIcon name="folder" :size="14" />
-          <span class="whitespace-nowrap hidden xl:inline">导入文件夹</span>
-        </button>
-
-        <button
-          v-if="bookshelfShowAddEntry && !managementMode"
-          type="button"
-          :disabled="importing"
-          class="app-button app-button-primary px-3.5 py-1.5 shrink-0 text-[13px] disabled:opacity-45 flex items-center gap-1.5"
-          @click="addBook"
-        >
-          <AppIcon v-if="importing" name="loader" :size="14" class="animate-spin" />
-          <AppIcon v-else name="plus" :size="15" />
-          <span class="whitespace-nowrap">{{ importing ? '导入中...' : '添加书籍' }}</span>
-        </button>
       </div>
     </div>
 
-    <!-- Pinned Multi-dimensional Capsule Filter Bar -->
-    <BookshelfFilterBar :bookshelf="bookshelf" />
+    <!-- Row 3: Collapsible Capsule Filter Bar -->
+    <BookshelfFilterBar :bookshelf="bookshelf" :expanded="showFilterPanel" />
 
-    <!-- Management Toolbar -->
-    <Transition name="fade">
-      <div v-if="managementMode" class="app-card mb-6 p-3 flex flex-wrap items-center gap-2">
-        <select v-model="selectedSeries" class="app-select px-3 py-1.5 text-[12.5px] min-w-[7.5rem]">
-          <option value="">全部系列</option>
-          <option v-for="series in availableSeries" :key="series" :value="series">{{ series }}</option>
-        </select>
-        <select v-model="selectedStatus" class="app-select px-3 py-1.5 text-[12.5px] min-w-[7.5rem]">
-          <option value="">全部状态</option>
-          <option value="unread">未读</option>
-          <option value="reading">阅读中</option>
-          <option value="finished">已读完</option>
-        </select>
-        <span v-if="selectedTags.length > 0" class="app-badge px-2.5 py-1 text-[11.5px]">
-          标签：{{ selectedTags.join(' / ') }}
-        </span>
-        <button
-          type="button"
-          :disabled="!hasActiveFilters"
-          class="app-button px-3 py-1.5 text-[12px] disabled:opacity-40"
-          @click="clearFilters"
-        >
-          清除筛选
-        </button>
+    <!-- Anchored Menus -->
+    <AnchoredMenu
+      :open="showAddMenu"
+      :anchor-el="addMenuButtonRef"
+      :items="addMenuItems"
+      align="end"
+      :min-width="176"
+      @close="showAddMenu = false"
+    />
 
-        <div class="ml-auto flex flex-wrap items-center gap-2">
-          <span class="app-badge px-2.5 py-1 text-[12px]">已选 {{ selectedCount }} 本</span>
-          <button
-            type="button"
-            :disabled="!selectedCount || batchWorking"
-            class="app-button px-3 py-1.5 text-[12px] flex items-center gap-1.5 disabled:opacity-40"
-            @click="openBatchClassification"
-          >
-            <AppIcon name="tag" :size="13" />
-            <span>分类</span>
-          </button>
-          <button
-            type="button"
-            :disabled="!selectedCount || batchWorking"
-            class="app-button px-3 py-1.5 text-[12px] flex items-center gap-1.5 disabled:opacity-40"
-            @click="batchExport"
-          >
-            <AppIcon name="download" :size="13" />
-            <span>导出</span>
-          </button>
-          <button
-            type="button"
-            :disabled="!selectedCount || batchWorking"
-            class="app-button app-button-danger px-3 py-1.5 text-[12px] flex items-center gap-1.5 disabled:opacity-40"
-            @click="batchDelete"
-          >
-            <AppIcon name="trash" :size="13" />
-            <span>删除</span>
-          </button>
-        </div>
-      </div>
-    </Transition>
+    <AnchoredMenu
+      :open="showSortMenu"
+      :anchor-el="sortMenuButtonRef"
+      :items="sortMenuItems"
+      align="end"
+      :min-width="156"
+      @close="showSortMenu = false"
+    />
+
+    <AnchoredMenu
+      :open="contextMenuState.open"
+      :anchor-el="contextMenuState.anchorEl"
+      :point="contextMenuState.point"
+      :items="bookMenuItems"
+      align="end"
+      :min-width="184"
+      @close="closeBookContextMenu"
+    />
 
     <!-- Batch Classification Modal -->
     <Transition name="fade">
@@ -365,12 +507,12 @@ defineExpose({
       <p class="text-[17px] app-title font-semibold mb-2">书架还是空的</p>
       <p class="text-[13px] app-muted mb-7">支持本地 TXT、EPUB 与 PDF 解析，支持整文件夹导入与跨端续读</p>
       <div v-if="bookshelfShowAddEntry" class="flex flex-wrap items-center justify-center gap-3">
-        <button type="button" class="app-button app-button-primary px-6 py-2 text-[13px] inline-flex items-center gap-2" @click="addBook">
+        <button type="button" class="app-button app-button-primary modern-ctrl-md px-6 text-[13px] gap-2" @click="addBook">
           <AppIcon name="plus" :size="15" />
           <span>导入第一本书</span>
         </button>
-        <button type="button" class="app-button px-5 py-2 text-[13px] inline-flex items-center gap-2" @click="openFolderImport">
-          <AppIcon name="folder" :size="15" />
+        <button type="button" class="app-button modern-ctrl-md px-5 text-[13px] gap-2" @click="openFolderImport">
+          <AppIcon name="folder-plus" :size="15" />
           <span>导入文件夹</span>
         </button>
       </div>
@@ -380,45 +522,34 @@ defineExpose({
       <AppIcon name="search" :size="28" class="mx-auto mb-3 opacity-40" />
       <p class="text-[15px] app-title font-medium mb-1">没有找到匹配的书籍</p>
       <p class="text-[12.5px] app-muted mb-4">尝试更换搜索关键词或清除当前筛选条件</p>
-      <button v-if="hasActiveFilters" type="button" class="app-button px-4 py-1.5 text-[12.5px]" @click="clearFilters">
+      <button v-if="hasActiveFilters" type="button" class="app-button modern-ctrl-sm px-4 text-[12.5px]" @click="clearFilters">
         清除筛选条件
       </button>
     </div>
 
-    <!-- MODERN GRID VIEW -->
+    <!-- MODERN UNIFIED GRID VIEW -->
     <div
       v-if="!loading && filteredBooks.length > 0 && viewMode === 'grid'"
-      class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-6 gap-y-7 pb-10"
+      class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5"
+      :class="managementMode ? 'pb-28' : 'pb-10'"
     >
       <div
         v-for="book in filteredBooks"
         :key="book.id"
         :data-book-id="book.id"
-        class="group cursor-pointer flex flex-col"
+        class="app-card app-card-hover group cursor-pointer overflow-hidden flex flex-col"
+        :class="{
+          'ring-2 ring-[var(--app-accent)]': book.pinned || selectedBookIds.has(book.id),
+          'bookshelf-selected': selectedBookIds.has(book.id)
+        }"
         @click="handleBookClick(book.id)"
-        @contextmenu.prevent="openBookMetadataEditor(book)"
+        @contextmenu.prevent="openBookContextMenu(book, $event)"
       >
-        <div
-          class="app-card app-card-hover aspect-[3/4.2] overflow-hidden relative"
-          :class="{
-            'ring-2 ring-[var(--app-accent)]': book.pinned || selectedBookIds.has(book.id),
-            'bookshelf-selected': selectedBookIds.has(book.id)
-          }"
-        >
+        <!-- Cover Stage -->
+        <div class="aspect-[3/4.2] overflow-hidden relative shrink-0 bg-[var(--app-surface-secondary)]">
           <BookCover class="w-full h-full" :cover-path="book.coverFile" :title="book.title" />
 
-          <!-- Subtle bottom reading progress bar -->
-          <div
-            v-if="book.chapterCount > 0 && (book.progressIndex > 0 || book.readingStatus === 'finished')"
-            class="absolute inset-x-0 bottom-0 h-1 bg-black/25 z-20"
-          >
-            <div
-              class="h-full bg-[var(--app-accent)] transition-all"
-              :style="{ width: `${formatProgressPercent(book)}%` }"
-            ></div>
-          </div>
-
-          <!-- Pin / Selection badge -->
+          <!-- Top-left Pin Badge -->
           <div
             v-if="book.pinned"
             class="absolute top-2 left-2 z-20 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--app-accent)] text-[var(--app-text-on-primary)] shadow-sm flex items-center gap-1"
@@ -427,83 +558,81 @@ defineExpose({
             <span>置顶</span>
           </div>
 
+          <!-- Top-right Format Badge (hidden when management checkmark shown) -->
+          <div
+            v-if="!managementMode && getBookFormatBadge(book.sourceFile)"
+            class="absolute top-2 right-2 z-20 px-1.5 py-0.5 rounded-md text-[10px] font-semibold tracking-wide bg-black/55 text-white/95 backdrop-blur-sm border border-white/15"
+          >
+            {{ getBookFormatBadge(book.sourceFile) }}
+          </div>
+
+          <!-- Management Mode Selection Checkmark -->
           <div
             v-if="managementMode"
             class="absolute top-2 right-2 z-20 w-6 h-6 rounded-full flex items-center justify-center border transition-colors"
             :class="selectedBookIds.has(book.id)
               ? 'bg-[var(--app-accent)] border-[var(--app-accent)] text-[var(--app-text-on-primary)]'
-              : 'bg-black/45 border-white/40 text-transparent'"
+              : 'bg-black/45 border-white/45 text-transparent'"
           >
             <AppIcon name="check" :size="13" :stroke-width="2.4" />
           </div>
 
-          <!-- Hover Action Pill -->
+          <!-- Bottom Reading Progress Bar -->
           <div
-            v-if="!managementMode"
-            class="absolute top-2 right-2 z-20 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+            v-if="book.chapterCount > 0 && (book.progressIndex > 0 || book.readingStatus === 'finished')"
+            class="absolute inset-x-0 bottom-0 h-[3px] bg-black/25 z-20"
           >
-            <button
-              type="button"
-              :data-edit-book-id="book.id"
-              class="w-7 h-7 rounded-lg bg-black/55 hover:bg-black/80 text-white/85 hover:text-white backdrop-blur-md flex items-center justify-center border border-white/15 transition-colors"
-              title="编辑信息与标签"
-              @click.stop="openBookMetadataEditor(book)"
-            >
-              <AppIcon name="tag" :size="13" />
-            </button>
-            <button
-              type="button"
-              class="w-7 h-7 rounded-lg backdrop-blur-md flex items-center justify-center border transition-colors"
-              :class="book.pinned
-                ? 'bg-[var(--app-accent)] border-transparent text-[var(--app-text-on-primary)]'
-                : 'bg-black/55 border-white/15 text-white/85 hover:bg-black/80 hover:text-white'"
-              :title="book.pinned ? '取消置顶' : '置顶'"
-              @click.stop="togglePin(book)"
-            >
-              <AppIcon name="pin" :size="13" />
-            </button>
-            <button
-              type="button"
-              class="w-7 h-7 rounded-lg bg-black/55 hover:bg-black/80 text-white/85 hover:text-white backdrop-blur-md flex items-center justify-center border border-white/15 transition-colors"
-              title="设置封面"
-              @click.stop="setCover(book.id)"
-            >
-              <AppIcon name="image" :size="13" />
-            </button>
-            <button
-              v-if="book.coverFile"
-              type="button"
-              class="w-7 h-7 rounded-lg bg-black/55 hover:bg-black/80 text-white/85 hover:text-white backdrop-blur-md flex items-center justify-center border border-white/15 transition-colors"
-              title="移除封面"
-              @click.stop="removeCover(book.id)"
-            >
-              <AppIcon name="x" :size="13" />
-            </button>
-            <button
-              type="button"
-              class="w-7 h-7 rounded-lg bg-red-600/85 hover:bg-red-500 text-white backdrop-blur-md flex items-center justify-center border border-transparent transition-colors"
-              title="删除书籍"
-              @click.stop="deleteBook(book.id)"
-            >
-              <AppIcon name="trash" :size="13" />
-            </button>
+            <div
+              class="h-full bg-[var(--app-accent)] transition-all"
+              :style="{ width: `${formatProgressPercent(book)}%` }"
+            ></div>
           </div>
         </div>
 
-        <div class="mt-2.5 px-0.5 min-w-0">
-          <h3 class="font-semibold text-[13.5px] app-title truncate group-hover:text-[var(--app-accent)] transition-colors">
-            {{ book.title }}
-          </h3>
+        <!-- Unified Card Metadata Footer -->
+        <div class="p-2.5 pt-2.5 flex-1 flex flex-col min-w-0">
+          <div class="flex items-start gap-1.5 min-w-0">
+            <h3 class="flex-1 min-w-0 font-semibold text-[13px] leading-snug app-title truncate group-hover:text-[var(--app-accent)] transition-colors">
+              {{ book.title }}
+            </h3>
+            <button
+              v-if="!managementMode"
+              type="button"
+              :data-book-menu-id="book.id"
+              class="app-icon-button w-6 h-6 -mt-0.5 -mr-1 rounded-md flex items-center justify-center shrink-0 opacity-65 group-hover:opacity-100 hover:bg-[color-mix(in_srgb,var(--app-text)_8%,transparent)] transition-opacity"
+              title="更多操作"
+              aria-label="更多操作"
+              @click.stop="openBookCardMenu(book, $event)"
+            >
+              <AppIcon name="more-horizontal" :size="14" />
+            </button>
+          </div>
+
           <div class="flex items-center justify-between gap-2 mt-0.5">
             <p class="text-[11.5px] app-muted truncate">{{ book.author || '未知作者' }}</p>
-            <span v-if="book.lastReadAt" class="text-[10.5px] app-muted font-mono shrink-0">
+            <span v-if="book.lastReadAt" class="text-[10px] app-muted font-mono shrink-0">
               {{ formatDate(book.lastReadAt) }}
             </span>
           </div>
           <p class="text-[11px] app-muted truncate mt-0.5">{{ formatChapter(book) }}</p>
 
-          <!-- Tag Capsules -->
-          <div v-if="(book.tags && book.tags.length > 0) || book.series" class="flex flex-wrap items-center gap-1 mt-1.5">
+          <!-- Series / Status / Quick Tag Capsules -->
+          <div
+            v-if="book.series || book.readingStatus === 'finished' || (book.tags && book.tags.length > 0)"
+            class="flex flex-wrap items-center gap-1 mt-auto pt-2"
+          >
+            <span
+              v-if="book.series"
+              class="app-badge px-1.5 py-0.5 text-[10px] leading-tight max-w-full truncate"
+            >
+              {{ book.series }}
+            </span>
+            <span
+              v-else-if="book.readingStatus === 'finished'"
+              class="app-badge is-active px-1.5 py-0.5 text-[10px] leading-tight"
+            >
+              已读完
+            </span>
             <button
               v-for="tag in (book.tags || []).slice(0, 2)"
               :key="tag"
@@ -524,31 +653,40 @@ defineExpose({
         </div>
       </div>
 
-      <!-- Grid Add Entry -->
+      <!-- Grid Add Entry (Aligned Unified Card Silhouette) -->
       <button
         v-if="bookshelfShowAddEntry && !managementMode"
         type="button"
         :disabled="importing"
-        class="app-card app-card-hover aspect-[3/4.2] flex flex-col items-center justify-center gap-2.5 text-center border-dashed disabled:opacity-50"
+        class="app-card app-card-hover overflow-hidden flex flex-col border-dashed disabled:opacity-50 text-center"
         @click="addBook"
       >
-        <div class="w-10 h-10 rounded-full bg-[var(--app-accent-soft)] text-[var(--app-accent)] flex items-center justify-center">
-          <AppIcon v-if="importing" name="loader" :size="18" class="animate-spin" />
-          <AppIcon v-else name="plus" :size="20" />
+        <div class="aspect-[3/4.2] w-full flex flex-col items-center justify-center gap-2.5 bg-[color-mix(in_srgb,var(--app-surface-secondary)_55%,transparent)]">
+          <div class="w-11 h-11 rounded-full bg-[var(--app-accent-soft)] text-[var(--app-accent)] flex items-center justify-center">
+            <AppIcon v-if="importing" name="loader" :size="19" class="animate-spin" />
+            <AppIcon v-else name="plus" :size="20" />
+          </div>
         </div>
-        <span class="text-[12.5px] app-title font-medium">{{ importing ? '导入中...' : '添加书籍' }}</span>
+        <div class="p-2.5 flex-1 flex flex-col items-center justify-center w-full">
+          <span class="text-[13px] app-title font-medium">{{ importing ? '导入中...' : '添加书籍' }}</span>
+          <span class="text-[11px] app-muted mt-0.5">支持 TXT / EPUB / PDF</span>
+        </div>
       </button>
     </div>
 
     <!-- MODERN LIST VIEW -->
-    <div v-if="!loading && filteredBooks.length > 0 && viewMode === 'list'" class="flex flex-col gap-2 pb-10">
+    <div
+      v-if="!loading && filteredBooks.length > 0 && viewMode === 'list'"
+      class="flex flex-col gap-2"
+      :class="managementMode ? 'pb-28' : 'pb-10'"
+    >
       <div
         v-for="book in filteredBooks"
         :key="'modern-list-' + book.id"
         class="modern-list-row app-card app-card-hover group px-3 py-2.5 cursor-pointer flex items-center gap-3.5"
         :class="{ 'bookshelf-selected': selectedBookIds.has(book.id) }"
         @click="handleBookClick(book.id)"
-        @contextmenu.prevent="openBookMetadataEditor(book)"
+        @contextmenu.prevent="openBookContextMenu(book, $event)"
       >
         <div
           v-if="managementMode"
@@ -573,6 +711,9 @@ defineExpose({
               <h3 class="text-[14px] font-semibold app-title truncate group-hover:text-[var(--app-accent)] transition-colors">
                 {{ book.title }}
               </h3>
+              <span v-if="getBookFormatBadge(book.sourceFile)" class="app-badge px-1.5 py-0.5 text-[10px] shrink-0">
+                {{ getBookFormatBadge(book.sourceFile) }}
+              </span>
               <span v-if="book.pinned" class="app-badge is-active px-1.5 py-0.5 text-[10px] shrink-0">置顶</span>
             </div>
             <div v-if="book.tags && book.tags.length > 0" class="flex flex-wrap gap-1 mt-1">
@@ -593,50 +734,16 @@ defineExpose({
           </div>
         </div>
 
-        <div v-if="!managementMode" class="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-          <button
-            type="button"
-            class="app-icon-button w-8 h-8 flex items-center justify-center rounded-lg"
-            title="编辑信息与标签"
-            @click.stop="openBookMetadataEditor(book)"
-          >
-            <AppIcon name="tag" :size="14" />
-          </button>
-          <button
-            type="button"
-            class="app-icon-button w-8 h-8 flex items-center justify-center rounded-lg"
-            :class="book.pinned ? 'app-accent-text' : ''"
-            :title="book.pinned ? '取消置顶' : '置顶'"
-            @click.stop="togglePin(book)"
-          >
-            <AppIcon name="pin" :size="14" />
-          </button>
-          <button
-            type="button"
-            class="app-icon-button w-8 h-8 flex items-center justify-center rounded-lg"
-            title="设置封面"
-            @click.stop="setCover(book.id)"
-          >
-            <AppIcon name="image" :size="14" />
-          </button>
-          <button
-            v-if="book.coverFile"
-            type="button"
-            class="app-icon-button w-8 h-8 flex items-center justify-center rounded-lg"
-            title="取消封面"
-            @click.stop="removeCover(book.id)"
-          >
-            <AppIcon name="x" :size="14" />
-          </button>
-          <button
-            type="button"
-            class="app-icon-button w-8 h-8 flex items-center justify-center rounded-lg hover:!text-[var(--app-danger)]"
-            title="删除"
-            @click.stop="deleteBook(book.id)"
-          >
-            <AppIcon name="trash" :size="14" />
-          </button>
-        </div>
+        <button
+          v-if="!managementMode"
+          type="button"
+          class="app-icon-button modern-icon-btn-sm rounded-lg shrink-0 opacity-65 group-hover:opacity-100"
+          title="更多操作"
+          aria-label="更多操作"
+          @click.stop="openBookCardMenu(book, $event)"
+        >
+          <AppIcon name="more-horizontal" :size="15" />
+        </button>
       </div>
 
       <button
@@ -651,6 +758,69 @@ defineExpose({
         <span>{{ importing ? '导入中...' : '添加书籍' }}</span>
       </button>
     </div>
+
+    <!-- Bottom Centered Floating Batch Management Bar -->
+    <Transition name="fade">
+      <div
+        v-if="managementMode"
+        data-testid="bookshelf-floating-batch-bar"
+        class="modern-floating-bar glass-floating-surface fixed left-1/2 -translate-x-1/2 bottom-20 md:bottom-5 z-40 max-w-[calc(100vw-2rem)]"
+      >
+        <span class="app-badge modern-ctrl-sm px-3 text-[12px] font-medium whitespace-nowrap">
+          已选 {{ selectedCount }} 本
+        </span>
+        <button
+          type="button"
+          class="app-button modern-ctrl-sm px-3 text-[12px] whitespace-nowrap"
+          @click="toggleSelectAllFiltered"
+        >
+          {{ allFilteredSelected ? '取消全选' : '全选' }}
+        </button>
+        <button
+          v-if="hasActiveFilters"
+          type="button"
+          class="app-button modern-ctrl-sm px-3 text-[12px] whitespace-nowrap"
+          @click="clearFilters"
+        >
+          清除筛选
+        </button>
+        <button
+          type="button"
+          :disabled="!selectedCount || batchWorking"
+          class="app-button modern-ctrl-sm px-3 text-[12px] gap-1.5 whitespace-nowrap disabled:opacity-40"
+          @click="openBatchClassification"
+        >
+          <AppIcon name="tag" :size="13" />
+          <span>分类</span>
+        </button>
+        <button
+          type="button"
+          :disabled="!selectedCount || batchWorking"
+          class="app-button modern-ctrl-sm px-3 text-[12px] gap-1.5 whitespace-nowrap disabled:opacity-40"
+          @click="batchExport"
+        >
+          <AppIcon name="download" :size="13" />
+          <span>导出</span>
+        </button>
+        <button
+          type="button"
+          :disabled="!selectedCount || batchWorking"
+          class="app-button app-button-danger modern-ctrl-sm px-3 text-[12px] gap-1.5 whitespace-nowrap disabled:opacity-40"
+          @click="batchDelete"
+        >
+          <AppIcon name="trash" :size="13" />
+          <span>删除</span>
+        </button>
+        <button
+          type="button"
+          class="app-button app-button-primary modern-ctrl-sm px-3.5 text-[12px] gap-1.5 whitespace-nowrap"
+          @click="setManagementMode(false)"
+        >
+          <AppIcon name="check" :size="13" />
+          <span>完成</span>
+        </button>
+      </div>
+    </Transition>
 
     <!-- Reusable Dialogs -->
     <AllTagsDialog :bookshelf="bookshelf" />

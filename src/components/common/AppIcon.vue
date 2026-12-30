@@ -50,6 +50,14 @@ export type AppIconName =
   | 'replace'
   | 'filter'
   | 'file-text'
+  | 'more-horizontal'
+  | 'arrow-up-down'
+  | 'folder-plus'
+  | 'book-plus'
+  | 'file-plus'
+  | 'panel-bottom'
+  | 'layers'
+  | 'check-circle'
 
 withDefaults(defineProps<{
   name: AppIconName
@@ -324,6 +332,46 @@ withDefaults(defineProps<{
       <path d="M10 9H8" />
       <path d="M16 13H8" />
       <path d="M16 17H8" />
+    </template>
+    <template v-else-if="name === 'more-horizontal'">
+      <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="5" cy="12" r="1.25" fill="currentColor" stroke="none" />
+    </template>
+    <template v-else-if="name === 'arrow-up-down'">
+      <path d="m21 16-4 4-4-4" />
+      <path d="M17 20V4" />
+      <path d="m3 8 4-4 4 4" />
+      <path d="M7 4v16" />
+    </template>
+    <template v-else-if="name === 'folder-plus'">
+      <path d="M12 10v6" />
+      <path d="M9 13h6" />
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+    </template>
+    <template v-else-if="name === 'book-plus'">
+      <path d="M12 7v6" />
+      <path d="M9 10h6" />
+      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+    </template>
+    <template v-else-if="name === 'file-plus'">
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+      <path d="M9 15h6" />
+      <path d="M12 18v-6" />
+    </template>
+    <template v-else-if="name === 'panel-bottom'">
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M3 15h18" />
+    </template>
+    <template v-else-if="name === 'layers'">
+      <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+      <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+      <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+    </template>
+    <template v-else-if="name === 'check-circle'">
+      <circle cx="12" cy="12" r="10" />
+      <path d="m9 12 2 2 4-4" />
     </template>
   </svg>
 </template>

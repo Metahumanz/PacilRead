@@ -73,10 +73,11 @@ const resolvedHomeNavMode = computed(() => {
     return homeNavManualMode.value === 'bottom' ? 'bottom' : 'sidebar'
   }
 
-  const isNarrow = windowWidth.value < 760
+  const isNarrow = windowWidth.value < 768
   const isPortrait = windowHeight.value > windowWidth.value
+  const triggerCompact = appUiMode.value === 'modern' ? isNarrow : (isNarrow || isPortrait)
   const preferredMode = normalizeHomeNavMode(
-    isNarrow || isPortrait ? homeNavPortraitMode.value : homeNavLandscapeMode.value
+    triggerCompact ? homeNavPortraitMode.value : homeNavLandscapeMode.value
   )
 
   if (preferredMode === 'drawer') return isNarrow ? 'bottom' : 'sidebar'

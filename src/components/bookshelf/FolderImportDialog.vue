@@ -13,9 +13,12 @@ const {
   folderImportItems,
   folderImportScanning,
   folderImportRunning,
+  folderImportFinished,
+  folderImportFailedItems,
   folderImportProgress,
   closeFolderImport,
   runFolderImport,
+  retryFailedFolderImports,
 } = props.bookshelf
 
 const attachFolderTags = ref(true)
@@ -203,6 +206,26 @@ const startImport = () => {
           </div>
         </div>
 
+        <!-- Failed Items List & Retry Notice -->
+        <div
+          v-if="folderImportFinished && !folderImportRunning && folderImportFailedItems.length > 0"
+          class="mt-3 p-3 rounded-xl border border-[color-mix(in_srgb,var(--app-danger)_45%,transparent)] bg-[color-mix(in_srgb,var(--app-danger)_8%,transparent)] space-y-2"
+        >
+          <div class="flex items-center justify-between gap-2 text-[12.5px] font-medium text-[var(--app-danger)]">
+            <span>导入完成：成功 {{ folderImportProgress.imported }} 本，跳过 {{ folderImportProgress.skipped }} 本，失败 {{ folderImportFailedItems.length }} 本</span>
+          </div>
+          <div class="max-h-28 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+            <div
+              v-for="failedItem in folderImportFailedItems"
+              :key="failedItem.filePath"
+              class="text-[11.5px] flex items-start justify-between gap-2"
+            >
+              <span class="app-title font-medium truncate">{{ failedItem.fileName }}</span>
+              <span class="text-[var(--app-danger)] shrink-0 max-w-[60%] truncate" :title="failedItem.reason">{{ failedItem.reason }}</span>
+            </div>
+          </div>
+        </div>
+
         <!-- Footer -->
         <div class="mt-4 pt-3 border-t border-[var(--app-border)] flex items-center justify-between gap-3">
           <span class="text-[12px] app-muted">
@@ -215,9 +238,19 @@ const startImport = () => {
               :disabled="folderImportRunning"
               @click="closeFolderImport"
             >
-              取消
+              {{ folderImportFinished && folderImportFailedItems.length > 0 ? '关闭' : '取消' }}
             </button>
             <button
+              v-if="folderImportFinished && !folderImportRunning && folderImportFailedItems.length > 0"
+              type="button"
+              data-testid="retry-failed-folder-import"
+              class="app-button app-button-primary px-4 py-1.5 text-[13px]"
+              @click="retryFailedFolderImports"
+            >
+              仅重试失败项 ({{ folderImportFailedItems.length }})
+            </button>
+            <button
+              v-else
               type="button"
               data-testid="confirm-folder-import"
               class="app-button app-button-primary px-4 py-1.5 text-[13px]"

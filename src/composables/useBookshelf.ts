@@ -6,10 +6,15 @@ import { confirmDialog } from './useConfirmDialog'
 import { notifyError, notifySuccess } from './useNotifications'
 import { perfLog, perfNow } from '../utils/perf'
 import {
+  collectFailedImportPaths,
   collectSeriesCounts,
   collectTagCounts,
   matchesBookshelfFilters,
+  normalizeBookshelfSortOrder,
+  sortBookshelfBooks,
+  type BookshelfSortOrder,
   type BookshelfTagMatchMode,
+  type FolderImportResultRecord,
 } from '../utils/bookshelfManagement'
 import { normalizeSeriesIndex, normalizeTags, type ReadingStatus } from '../utils/bookMetadata'
 import { getErrorMessage } from '../utils/errorMessage'
@@ -43,6 +48,12 @@ export interface FolderImportProgress {
   currentTitle: string
 }
 
+export interface FolderImportFailedItem {
+  filePath: string
+  fileName: string
+  reason: string
+}
+
 export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) {
   const settings = useSettings()
   const {
@@ -53,6 +64,7 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     bookshelfPinSeriesFilter,
     bookshelfPinStatusFilter,
     bookshelfShowsQuickTagStrip,
+    bookshelfSortOrder,
     settingsLoaded,
     saveSetting,
   } = settings
@@ -76,6 +88,7 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
   const selectedSeries = ref('')
   const selectedStatus = ref('')
   const searchQuery = ref('')
+  const showFilterPanel = ref(false)
 
   // Single-book metadata editor
   const editingBook = ref<BookDisplay | null>(null)
@@ -96,6 +109,12 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
   const folderImportItems = ref<ScannedFolderBook[]>([])
   const folderImportScanning = ref(false)
   const folderImportRunning = ref(false)
+  const folderImportFinished = ref(false)
+  const folderImportFailedItems = ref<FolderImportFailedItem[]>([])
+  const folderImportLastOptions = ref<{ attachFolderTags: boolean; skipDuplicates: boolean }>({
+    attachFolderTags: true,
+    skipDuplicates: true,
+  })
   const folderImportProgress = ref<FolderImportProgress>({
     current: 0,
     total: 0,
@@ -113,14 +132,17 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     dataStore.dataLoaded.value = false
   }
 
+  const sortBooks = (items: BookDisplay[]) => sortBookshelfBooks(items, bookshelfSortOrder.value)
+
   const filteredBooks = computed(() => {
-    return books.value.filter(book => matchesBookshelfFilters(book, {
+    const matched = books.value.filter(book => matchesBookshelfFilters(book, {
       query: searchQuery.value,
       tags: selectedTags.value,
       tagMatchMode: tagMatchMode.value,
       series: selectedSeries.value,
       status: selectedStatus.value,
     }))
+    return sortBookshelfBooks(matched, bookshelfSortOrder.value)
   })
 
   const tagCounts = computed(() => collectTagCounts(books.value))
@@ -131,6 +153,10 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     selectedTags.value.length > 0 || Boolean(selectedSeries.value || selectedStatus.value)
   ))
   const selectedCount = computed(() => selectedBookIds.value.size)
+  const allFilteredSelected = computed(() => (
+    filteredBooks.value.length > 0
+    && filteredBooks.value.every(book => selectedBookIds.value.has(book.id))
+  ))
 
   const selectedBooksSeriesList = computed(() => {
     const set = new Set<string>()
@@ -147,12 +173,6 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
       ? `匹配 ${filteredBooks.value.length} 本，共 ${books.value.length} 本`
       : `共 ${filteredBooks.value.length} 本书籍`)
   ))
-
-  const sortBooks = (items: BookDisplay[]) => [...items].sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
-    if (a.lastReadAt !== b.lastReadAt) return b.lastReadAt - a.lastReadAt
-    return a.title.localeCompare(b.title, 'zh-CN')
-  })
 
   const clearProgressSyncStatusTimer = () => {
     if (progressSyncStatusTimer !== null) {
@@ -239,7 +259,7 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     let fetched = false
     try {
       loading.value = true
-      books.value = await window.electronAPI.library.getBookshelfBooks()
+      books.value = sortBooks(await window.electronAPI.library.getBookshelfBooks())
       fetched = true
     } catch (error) {
       console.error('Failed to fetch books:', error)
@@ -298,6 +318,8 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     if (!folderPath || folderImportScanning.value || folderImportRunning.value) return
     folderImportRoot.value = folderPath
     folderImportItems.value = []
+    folderImportFinished.value = false
+    folderImportFailedItems.value = []
     folderImportProgress.value = { current: 0, total: 0, imported: 0, skipped: 0, failed: 0, currentTitle: '' }
     showFolderImport.value = true
     folderImportScanning.value = true
@@ -322,6 +344,85 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
   const closeFolderImport = () => {
     if (folderImportRunning.value) return
     showFolderImport.value = false
+    folderImportFinished.value = false
+    folderImportFailedItems.value = []
+  }
+
+  const executeFolderImportQueue = async (
+    queue: ScannedFolderBook[],
+    opts: { attachFolderTags: boolean; skipDuplicates: boolean },
+    options: { isRetry?: boolean; previousImported?: number; previousSkipped?: number } = {},
+  ) => {
+    folderImportRunning.value = true
+    folderImportFinished.value = false
+    folderImportLastOptions.value = { ...opts }
+    const baseImported = options.isRetry ? (options.previousImported || 0) : 0
+    const baseSkipped = options.isRetry ? (options.previousSkipped || 0) : 0
+    folderImportProgress.value = {
+      current: 0,
+      total: queue.length,
+      imported: baseImported,
+      skipped: baseSkipped,
+      failed: 0,
+      currentTitle: '',
+    }
+
+    const records: FolderImportResultRecord[] = []
+    const failedItems: FolderImportFailedItem[] = []
+    let runImported = 0
+
+    try {
+      for (let i = 0; i < queue.length; i++) {
+        const item = queue[i]
+        folderImportProgress.value.current = i + 1
+        folderImportProgress.value.currentTitle = item.fileName
+        if (opts.skipDuplicates && item.duplicateMatch) {
+          folderImportProgress.value.skipped++
+          records.push({ filePath: item.filePath, fileName: item.fileName, status: 'skipped' })
+          continue
+        }
+        try {
+          const tags = opts.attachFolderTags ? normalizeTags(toRaw(item.folderTags)) : []
+          const res = await window.electronAPI.library.importBook(item.filePath, !opts.skipDuplicates, tags)
+          if (res.status === 'imported') {
+            folderImportProgress.value.imported++
+            runImported++
+            records.push({ filePath: item.filePath, fileName: item.fileName, status: 'imported' })
+          } else {
+            folderImportProgress.value.skipped++
+            records.push({ filePath: item.filePath, fileName: item.fileName, status: 'skipped' })
+          }
+        } catch (error) {
+          console.error('Folder item import failed:', item.filePath, error)
+          const reason = getErrorMessage(error, '导入失败')
+          folderImportProgress.value.failed++
+          records.push({ filePath: item.filePath, fileName: item.fileName, status: 'failed', reason })
+          failedItems.push({ filePath: item.filePath, fileName: item.fileName, reason })
+        }
+      }
+
+      if (runImported > 0) {
+        invalidateDataStore()
+        await fetchBooks()
+      }
+
+      folderImportFailedItems.value = failedItems
+      folderImportFinished.value = true
+
+      const { imported, skipped, failed } = folderImportProgress.value
+      const summary = `文件夹导入完成：成功 ${imported} 本` +
+        (skipped > 0 ? `，跳过重复 ${skipped} 本` : '') +
+        (failed > 0 ? `，失败 ${failed} 本` : '')
+      if (failed > 0 && imported === 0) notifyError(summary)
+      else if (failed > 0) notifyError(summary)
+      else notifySuccess(summary)
+
+      if (failed === 0) {
+        showFolderImport.value = false
+      }
+    } finally {
+      folderImportRunning.value = false
+    }
   }
 
   const runFolderImport = async (
@@ -332,53 +433,26 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     const targetSet = new Set(selectedPaths)
     const queue = folderImportItems.value.filter(item => targetSet.has(item.filePath))
     if (queue.length === 0) return
+    await executeFolderImportQueue(queue, opts)
+  }
 
-    folderImportRunning.value = true
-    folderImportProgress.value = {
-      current: 0,
-      total: queue.length,
-      imported: 0,
-      skipped: 0,
-      failed: 0,
-      currentTitle: '',
-    }
-
-    try {
-      for (let i = 0; i < queue.length; i++) {
-        const item = queue[i]
-        folderImportProgress.value.current = i + 1
-        folderImportProgress.value.currentTitle = item.fileName
-        if (opts.skipDuplicates && item.duplicateMatch) {
-          folderImportProgress.value.skipped++
-          continue
-        }
-        try {
-          const tags = opts.attachFolderTags ? normalizeTags(toRaw(item.folderTags)) : []
-          const res = await window.electronAPI.library.importBook(item.filePath, !opts.skipDuplicates, tags)
-          if (res.status === 'imported') folderImportProgress.value.imported++
-          else folderImportProgress.value.skipped++
-        } catch (error) {
-          console.error('Folder item import failed:', item.filePath, error)
-          folderImportProgress.value.failed++
-        }
-      }
-
-      if (folderImportProgress.value.imported > 0) {
-        invalidateDataStore()
-        await fetchBooks()
-      }
-
-      const { imported, skipped, failed } = folderImportProgress.value
-      const summary = `文件夹导入完成：成功 ${imported} 本` +
-        (skipped > 0 ? `，跳过重复 ${skipped} 本` : '') +
-        (failed > 0 ? `，失败 ${failed} 本` : '')
-      if (failed > 0 && imported === 0) notifyError(summary)
-      else notifySuccess(summary)
-
-      showFolderImport.value = false
-    } finally {
-      folderImportRunning.value = false
-    }
+  const retryFailedFolderImports = async () => {
+    if (folderImportRunning.value || folderImportFailedItems.value.length === 0) return
+    const failedPathSet = new Set(collectFailedImportPaths(
+      folderImportFailedItems.value.map(item => ({
+        filePath: item.filePath,
+        fileName: item.fileName,
+        status: 'failed' as const,
+        reason: item.reason,
+      })),
+    ))
+    const queue = folderImportItems.value.filter(item => failedPathSet.has(item.filePath))
+    if (queue.length === 0) return
+    await executeFolderImportQueue(queue, folderImportLastOptions.value, {
+      isRetry: true,
+      previousImported: folderImportProgress.value.imported,
+      previousSkipped: folderImportProgress.value.skipped,
+    })
   }
 
   // ---- Multi-tag & filter actions ----
@@ -423,12 +497,32 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     await saveSetting('viewMode', mode)
   }
 
+  const toggleFilterPanel = () => {
+    showFilterPanel.value = !showFilterPanel.value
+  }
+
+  const setSortOrder = async (order: BookshelfSortOrder) => {
+    const normalized = normalizeBookshelfSortOrder(order)
+    bookshelfSortOrder.value = normalized
+    await saveSetting('bookshelf_sort_order', normalized)
+  }
+
   const setManagementMode = (enabled: boolean) => {
     managementMode.value = enabled
     if (!enabled) {
       selectedBookIds.value = new Set()
       showBatchClassification.value = false
     }
+  }
+
+  const toggleSelectAllFiltered = () => {
+    const next = new Set(selectedBookIds.value)
+    if (allFilteredSelected.value) {
+      for (const book of filteredBooks.value) next.delete(book.id)
+    } else {
+      for (const book of filteredBooks.value) next.add(book.id)
+    }
+    selectedBookIds.value = next
   }
 
   const toggleBookSelection = (bookId: number) => {
@@ -622,6 +716,19 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     }
   }
 
+  const exportSingleBook = async (bookId: number) => {
+    try {
+      const result = await window.electronAPI.library.exportBooks([bookId])
+      if (!result.canceled) {
+        if (result.failed) notifyError('导出书籍失败')
+        else notifySuccess('书籍已导出')
+      }
+    } catch (error) {
+      console.error('Single book export failed:', error)
+      notifyError(getErrorMessage(error, '导出书籍失败，请重试'))
+    }
+  }
+
   const deleteBook = async (bookId: number) => {
     const confirmed = await confirmDialog({
       title: '删除书籍',
@@ -720,6 +827,7 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     selectedSeries,
     selectedStatus,
     searchQuery,
+    showFilterPanel,
     editingBook,
     savingMetadata,
     batchWorking,
@@ -735,8 +843,11 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     folderImportItems,
     folderImportScanning,
     folderImportRunning,
+    folderImportFinished,
+    folderImportFailedItems,
     folderImportProgress,
     viewMode,
+    bookshelfSortOrder,
     bookshelfShowAddEntry,
     bookshelfPinTagFilter,
     bookshelfPinSeriesFilter,
@@ -749,6 +860,7 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     availableSeries,
     hasActiveFilters,
     selectedCount,
+    allFilteredSelected,
     bookshelfStatusText,
     fetchBooks,
     addBook,
@@ -756,6 +868,7 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     openFolderImportFromPath,
     closeFolderImport,
     runFolderImport,
+    retryFailedFolderImports,
     toggleSelectedTag,
     toggleTagMatchMode,
     setTagMatchMode,
@@ -763,7 +876,10 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     openAllTagsDialog,
     closeAllTagsDialog,
     setViewMode,
+    toggleFilterPanel,
+    setSortOrder,
     setManagementMode,
+    toggleSelectAllFiltered,
     toggleBookSelection,
     handleBookClick,
     openBookMetadataEditor,
@@ -776,8 +892,10 @@ export function useBookshelf(options: { onOpenBook: (bookId: number) => void }) 
     submitClassificationInput,
     submitClearSpecificSeries,
     submitClassificationStatus,
+    openBook: options.onOpenBook,
     batchDelete,
     batchExport,
+    exportSingleBook,
     deleteBook,
     setCover,
     removeCover,

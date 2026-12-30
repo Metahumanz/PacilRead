@@ -1,11 +1,20 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { UseBookshelfReturn } from '../../composables/useBookshelf'
+import { useAppTheme } from '../../composables/useAppTheme'
 import AppIcon from '../common/AppIcon.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   bookshelf: UseBookshelfReturn
-}>()
+  expanded?: boolean
+  forceShowAll?: boolean
+}>(), {
+  expanded: false,
+  forceShowAll: false,
+})
+
+const { appUiMode } = useAppTheme()
+const isModern = computed(() => appUiMode.value === 'modern')
 
 const {
   selectedTags,
@@ -34,12 +43,20 @@ const statusOptions = [
   { value: 'finished', label: '已读完' },
 ]
 
+const showStatusSection = computed(() => (
+  props.expanded || props.forceShowAll || bookshelfPinStatusFilter.value || Boolean(selectedStatus.value)
+))
+
+const showSeriesSection = computed(() => (
+  (props.expanded || props.forceShowAll || bookshelfPinSeriesFilter.value) && seriesCounts.value.length > 0
+) || Boolean(selectedSeries.value))
+
+const showTagSection = computed(() => (
+  (props.expanded || props.forceShowAll || bookshelfPinTagFilter.value) && tagCounts.value.length > 0
+) || selectedTags.value.length > 0)
+
 const showBar = computed(() => (
-  bookshelfPinStatusFilter.value
-  || (bookshelfPinSeriesFilter.value && seriesCounts.value.length > 0)
-  || Boolean(selectedSeries.value)
-  || (bookshelfPinTagFilter.value && tagCounts.value.length > 0)
-  || hasActiveFilters.value
+  showStatusSection.value || showSeriesSection.value || showTagSection.value || hasActiveFilters.value
 ))
 </script>
 
@@ -47,18 +64,22 @@ const showBar = computed(() => (
   <div v-if="showBar" class="mb-5 flex flex-wrap items-center gap-2">
     <!-- Status Capsules -->
     <div
-      v-if="bookshelfPinStatusFilter"
+      v-if="showStatusSection"
       class="inline-flex items-center p-0.5 rounded-full border border-[var(--app-border)] bg-[color-mix(in_srgb,var(--app-surface-secondary)_75%,transparent)]"
+      :class="isModern ? 'h-[32px] box-border' : ''"
     >
       <button
         v-for="opt in statusOptions"
         :key="opt.value || 'all'"
         type="button"
         :data-filter-status="opt.value || 'all'"
-        class="px-3 py-1 rounded-full text-[12px] font-medium transition-colors"
-        :class="selectedStatus === opt.value
-          ? 'bg-[var(--app-accent)] text-[var(--app-text-on-primary)] shadow-sm'
-          : 'app-muted hover:text-[var(--app-text)]'"
+        class="rounded-full text-[12px] font-medium transition-colors inline-flex items-center justify-center"
+        :class="[
+          isModern ? 'h-[26px] px-3' : 'px-3 py-1',
+          selectedStatus === opt.value
+            ? 'bg-[var(--app-accent)] text-[var(--app-text-on-primary)] shadow-sm'
+            : 'app-muted hover:text-[var(--app-text)]'
+        ]"
         @click="selectedStatus = opt.value"
       >
         {{ opt.label }}
@@ -67,10 +88,11 @@ const showBar = computed(() => (
 
     <!-- Series Select Capsule -->
     <select
-      v-if="(bookshelfPinSeriesFilter && seriesCounts.length > 0) || selectedSeries"
+      v-if="showSeriesSection"
       v-model="selectedSeries"
       aria-label="按系列筛选"
-      class="app-select !rounded-full px-3 py-1 text-[12px] max-w-[160px]"
+      class="app-select !rounded-full px-3 text-[12px] max-w-[160px]"
+      :class="isModern ? 'h-[32px] py-0' : 'py-1'"
     >
       <option value="">全部系列</option>
       <option v-for="item in seriesCounts" :key="item.series" :value="item.series">
@@ -79,15 +101,15 @@ const showBar = computed(() => (
     </select>
 
     <!-- Quick Tag Strip -->
-    <template v-if="bookshelfPinTagFilter && tagCounts.length > 0">
+    <template v-if="showTagSection">
       <template v-if="bookshelfShowsQuickTagStrip">
         <button
           v-for="item in quickTags"
           :key="item.tag"
           type="button"
           :data-filter-tag="item.tag"
-          class="app-chip px-2.5 py-1 text-[12px] inline-flex items-center gap-1 transition-colors"
-          :class="{ 'is-active': selectedTags.includes(item.tag) }"
+          class="app-chip px-2.5 text-[12px] inline-flex items-center gap-1 transition-colors"
+          :class="[isModern ? 'h-[32px]' : 'py-1', { 'is-active': selectedTags.includes(item.tag) }]"
           @click="toggleSelectedTag(item.tag)"
         >
           <span># {{ item.tag }}</span>
@@ -99,8 +121,8 @@ const showBar = computed(() => (
       <button
         type="button"
         data-testid="open-all-tags"
-        class="app-chip px-3 py-1 text-[12px] inline-flex items-center gap-1.5 transition-colors hover:border-[var(--app-accent)]"
-        :class="{ 'is-active': !bookshelfShowsQuickTagStrip && selectedTags.length > 0 }"
+        class="app-chip px-3 text-[12px] inline-flex items-center gap-1.5 transition-colors hover:border-[var(--app-accent)]"
+        :class="[isModern ? 'h-[32px]' : 'py-1', { 'is-active': !bookshelfShowsQuickTagStrip && selectedTags.length > 0 }]"
         @click="openAllTagsDialog"
       >
         <AppIcon name="tag" :size="12" />
@@ -114,7 +136,8 @@ const showBar = computed(() => (
         v-if="selectedTags.length >= 2"
         type="button"
         data-testid="toggle-tag-match-mode"
-        class="app-chip px-2.5 py-1 text-[11.5px] font-semibold border-[var(--app-accent)] text-[var(--app-accent)]"
+        class="app-chip px-2.5 text-[11.5px] font-semibold border-[var(--app-accent)] text-[var(--app-accent)] inline-flex items-center"
+        :class="isModern ? 'h-[32px]' : 'py-1'"
         title="点击切换多标签匹配逻辑"
         @click="toggleTagMatchMode"
       >
@@ -127,7 +150,8 @@ const showBar = computed(() => (
       v-if="hasActiveFilters"
       type="button"
       data-testid="clear-bookshelf-filters"
-      class="app-button !rounded-full px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 ml-auto"
+      class="app-button !rounded-full px-2.5 text-[11.5px] inline-flex items-center gap-1 ml-auto"
+      :class="isModern ? 'h-[32px]' : 'py-1'"
       @click="clearFilters"
     >
       <AppIcon name="x" :size="12" />

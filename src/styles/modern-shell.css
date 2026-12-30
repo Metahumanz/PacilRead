@@ -1,6 +1,8 @@
 /* Modern UI design tokens & platform surfaces (scoped strictly to data-ui-mode="modern") */
 
 :root[data-ui-mode="modern"] {
+  --ctrl-h-md: 36px;
+  --ctrl-h-sm: 32px;
   --app-radius-button: 10px;
   --app-radius-card: 14px;
   --app-radius-dialog: 18px;
@@ -141,6 +143,81 @@
 :root[data-ui-mode="modern"] .app-select {
   background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent);
   border: 1px solid color-mix(in srgb, var(--app-border) 92%, transparent);
+}
+
+/* Unified Control Geometry & Grouping Tokens */
+:root[data-ui-mode="modern"] .modern-ctrl-md {
+  height: var(--ctrl-h-md);
+  min-height: var(--ctrl-h-md);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+}
+
+:root[data-ui-mode="modern"] .modern-ctrl-sm {
+  height: var(--ctrl-h-sm);
+  min-height: var(--ctrl-h-sm);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+}
+
+:root[data-ui-mode="modern"] .modern-icon-btn-md {
+  width: var(--ctrl-h-md);
+  height: var(--ctrl-h-md);
+  padding: 0;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+:root[data-ui-mode="modern"] .modern-icon-btn-sm {
+  width: var(--ctrl-h-sm);
+  height: var(--ctrl-h-sm);
+  padding: 0;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+:root[data-ui-mode="modern"] .modern-segmented {
+  height: var(--ctrl-h-md);
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--app-radius-button);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+}
+
+:root[data-ui-mode="modern"] .modern-segmented-btn {
+  height: calc(var(--ctrl-h-md) - 8px);
+  width: calc(var(--ctrl-h-md) - 8px);
+  padding: 0;
+  border-radius: calc(var(--app-radius-button) - 3px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--app-motion), color var(--app-motion);
+}
+
+:root[data-ui-mode="modern"] .modern-floating-bar {
+  border-radius: 16px;
+  padding: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: var(--app-shadow-hover);
+  border: 1px solid color-mix(in srgb, var(--app-border) 90%, transparent);
+  background: color-mix(in srgb, var(--app-surface-raised) 90%, transparent);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
 }
 
 :root[data-ui-mode="modern"] .modern-nav-item {

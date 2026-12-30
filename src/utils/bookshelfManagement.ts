@@ -1,6 +1,23 @@
 import { normalizeTags, type ReadingStatus } from './bookMetadata'
 
 export type BookshelfTagMatchMode = 'all' | 'any'
+export type BookshelfSortOrder = 'recent' | 'title' | 'progress'
+
+export interface BookshelfSortableBook {
+  title: string
+  pinned?: boolean
+  lastReadAt?: number
+  progressIndex?: number
+  chapterCount?: number
+  readingStatus?: ReadingStatus | string
+}
+
+export interface FolderImportResultRecord {
+  filePath: string
+  fileName: string
+  status: 'imported' | 'skipped' | 'failed'
+  reason?: string
+}
 
 export interface BookshelfTagCount {
   tag: string
@@ -182,4 +199,79 @@ export function uniqueExportFileName(preferredName: string, extension: string, u
   while (contains(candidate)) candidate = `${base} (${index++})${suffix}`
   usedNames.add(candidate)
   return candidate
+}
+
+export function normalizeBookshelfSortOrder(value: unknown): BookshelfSortOrder {
+  if (value === 'title' || value === 'progress' || value === 'recent') {
+    return value
+  }
+  return 'recent'
+}
+
+export function computeBookProgressRatio(book: BookshelfSortableBook): number {
+  if (book.readingStatus === 'finished') return 1
+  const chapterCount = Number(book.chapterCount || 0)
+  if (!Number.isFinite(chapterCount) || chapterCount <= 0) return 0
+  const progressIndex = Math.max(0, Number(book.progressIndex || 0))
+  const lastReadAt = Number(book.lastReadAt || 0)
+  if (progressIndex === 0 && lastReadAt <= 0 && (!book.readingStatus || book.readingStatus === 'unread')) {
+    return 0
+  }
+  return Math.min(1, Math.max(0, (progressIndex + 1) / chapterCount))
+}
+
+export function sortBookshelfBooks<T extends BookshelfSortableBook>(
+  books: readonly T[],
+  order: BookshelfSortOrder = 'recent',
+): T[] {
+  const safeOrder = normalizeBookshelfSortOrder(order)
+  return [...books].sort((a, b) => {
+    const aPinned = Boolean(a.pinned)
+    const bPinned = Boolean(b.pinned)
+    if (aPinned !== bPinned) return aPinned ? -1 : 1
+
+    if (safeOrder === 'title') {
+      const titleCmp = String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN')
+      if (titleCmp !== 0) return titleCmp
+      return (b.lastReadAt || 0) - (a.lastReadAt || 0)
+    }
+
+    if (safeOrder === 'progress') {
+      const diff = computeBookProgressRatio(b) - computeBookProgressRatio(a)
+      if (Math.abs(diff) > 1e-6) return diff
+      const timeDiff = (b.lastReadAt || 0) - (a.lastReadAt || 0)
+      if (timeDiff !== 0) return timeDiff
+      return String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN')
+    }
+
+    const timeDiff = (b.lastReadAt || 0) - (a.lastReadAt || 0)
+    if (timeDiff !== 0) return timeDiff
+    return String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN')
+  })
+}
+
+export function getBookFormatBadge(sourceFile: string | null | undefined): 'EPUB' | 'TXT' | 'PDF' | '' {
+  const raw = String(sourceFile || '').trim()
+  if (!raw) return ''
+  const fileName = raw.split(/[\\/]/).pop() || ''
+  const dot = fileName.lastIndexOf('.')
+  if (dot <= 0 || dot === fileName.length - 1) return ''
+  const ext = fileName.slice(dot + 1).toLowerCase()
+  if (ext === 'epub') return 'EPUB'
+  if (ext === 'txt') return 'TXT'
+  if (ext === 'pdf') return 'PDF'
+  return ''
+}
+
+export function collectFailedImportPaths(records: readonly FolderImportResultRecord[]): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const record of records) {
+    if (record.status !== 'failed') continue
+    const path = String(record.filePath || '').trim()
+    if (!path || seen.has(path)) continue
+    seen.add(path)
+    result.push(path)
+  }
+  return result
 }

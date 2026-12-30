@@ -22,6 +22,13 @@ import {
   type AppUiMode,
 } from '../utils/uiMode'
 import { normalizeShortcutBindings } from '../utils/keyboardShortcuts'
+import { normalizeBookshelfSortOrder, type BookshelfSortOrder } from '../utils/bookshelfManagement'
+import {
+  normalizeFloatingGlassMode,
+  normalizeWinBackgroundMaterial,
+  type AppFloatingGlassMode,
+  type WinBackgroundMaterial,
+} from '../utils/platformGlass'
 
 export {
   DEFAULT_BOOKSHELF_PROGRESS_PREFETCH_LIMIT,
@@ -187,10 +194,13 @@ const sidebarCollapsed = ref(false)
 const viewMode = ref<'grid' | 'list'>('grid')
 const bookshelfShowAddEntry = ref(true)
 const bookshelfProgressPrefetchLimit = ref(DEFAULT_BOOKSHELF_PROGRESS_PREFETCH_LIMIT)
-const bookshelfPinTagFilter = ref(true)
+const bookshelfPinTagFilter = ref(false)
 const bookshelfPinSeriesFilter = ref(false)
-const bookshelfPinStatusFilter = ref(true)
+const bookshelfPinStatusFilter = ref(false)
 const bookshelfShowsQuickTagStrip = ref(true)
+const bookshelfSortOrder = ref<BookshelfSortOrder>('recent')
+const winBackgroundMaterial = ref<WinBackgroundMaterial>('mica')
+const appFloatingGlassMode = ref<AppFloatingGlassMode | ''>('')
 
 // Home navigation preferences are desktop-private WebDAV settings.
 const homeNavAutoSwitchEnabled = ref(true)
@@ -318,10 +328,13 @@ function resetSettingsState() {
   viewMode.value = 'grid'
   bookshelfShowAddEntry.value = true
   bookshelfProgressPrefetchLimit.value = DEFAULT_BOOKSHELF_PROGRESS_PREFETCH_LIMIT
-  bookshelfPinTagFilter.value = true
+  bookshelfPinTagFilter.value = false
   bookshelfPinSeriesFilter.value = false
-  bookshelfPinStatusFilter.value = true
+  bookshelfPinStatusFilter.value = false
   bookshelfShowsQuickTagStrip.value = true
+  bookshelfSortOrder.value = 'recent'
+  winBackgroundMaterial.value = 'mica'
+  appFloatingGlassMode.value = ''
   homeNavAutoSwitchEnabled.value = true
   homeNavManualMode.value = 'sidebar'
   homeBottomNavStyle.value = 'compact'
@@ -487,10 +500,19 @@ export function useSettings() {
       if (v('bookshelf_progress_prefetch_limit') !== undefined) {
         bookshelfProgressPrefetchLimit.value = clampBookshelfProgressPrefetchLimit(v('bookshelf_progress_prefetch_limit'))
       }
-      if (v('bookshelf_pin_tag_filter') !== undefined) bookshelfPinTagFilter.value = v('bookshelf_pin_tag_filter')! !== 'false'
+      if (v('bookshelf_pin_tag_filter') !== undefined) bookshelfPinTagFilter.value = v('bookshelf_pin_tag_filter')! === 'true'
       if (v('bookshelf_pin_series_filter') !== undefined) bookshelfPinSeriesFilter.value = v('bookshelf_pin_series_filter')! === 'true'
-      if (v('bookshelf_pin_status_filter') !== undefined) bookshelfPinStatusFilter.value = v('bookshelf_pin_status_filter')! !== 'false'
+      if (v('bookshelf_pin_status_filter') !== undefined) bookshelfPinStatusFilter.value = v('bookshelf_pin_status_filter')! === 'true'
       if (v('bookshelf_shows_quick_tag_strip') !== undefined) bookshelfShowsQuickTagStrip.value = v('bookshelf_shows_quick_tag_strip')! !== 'false'
+      if (v('bookshelf_sort_order') !== undefined) {
+        bookshelfSortOrder.value = normalizeBookshelfSortOrder(v('bookshelf_sort_order'))
+      }
+      if (v('win_background_material') !== undefined) {
+        winBackgroundMaterial.value = normalizeWinBackgroundMaterial(v('win_background_material'))
+      }
+      if (v('app_floating_glass_mode') !== undefined) {
+        appFloatingGlassMode.value = normalizeFloatingGlassMode(v('app_floating_glass_mode')) ?? ''
+      }
       if (v('home_nav_auto_switch_enabled') !== undefined) homeNavAutoSwitchEnabled.value = v('home_nav_auto_switch_enabled')! !== 'false'
       if (v('home_nav_manual_mode') !== undefined) homeNavManualMode.value = v('home_nav_manual_mode')! === 'bottom' ? 'bottom' : 'sidebar'
       if (v('home_bottom_nav_style') !== undefined) homeBottomNavStyle.value = v('home_bottom_nav_style')! || 'compact'
@@ -643,6 +665,7 @@ export function useSettings() {
     chapterTitleDisplay,
     sliderMode, sidebarCollapsed, viewMode, bookshelfShowAddEntry, bookshelfProgressPrefetchLimit,
     bookshelfPinTagFilter, bookshelfPinSeriesFilter, bookshelfPinStatusFilter, bookshelfShowsQuickTagStrip,
+    bookshelfSortOrder, winBackgroundMaterial, appFloatingGlassMode,
     homeNavAutoSwitchEnabled, homeNavManualMode,
     homeBottomNavStyle, homeNavPortraitMode, homeNavLandscapeMode,
     homeSidebarPresentation, homeFixedSidebarStyle,

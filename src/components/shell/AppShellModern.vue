@@ -178,7 +178,7 @@ defineProps<{
     <!-- Floating Bottom Pill Nav for Narrow Windows -->
     <nav
       v-if="useBottomNav"
-      class="app-bottom-nav modern-bottom-pill no-drag max-w-md mx-auto"
+      class="app-bottom-nav modern-bottom-pill glass-floating-surface no-drag max-w-md mx-auto"
       :class="`is-${homeBottomNavStyle}`"
       aria-label="首页导航"
     >

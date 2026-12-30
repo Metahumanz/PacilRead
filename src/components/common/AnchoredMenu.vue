@@ -1,0 +1,257 @@
+<script setup lang="ts">
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import AppIcon, { type AppIconName } from './AppIcon.vue'
+
+export interface AnchoredMenuItem {
+  key: string
+  label: string
+  icon?: AppIconName
+  shortcut?: string
+  active?: boolean
+  danger?: boolean
+  disabled?: boolean
+  dividerBefore?: boolean
+  onSelect?: () => void
+}
+
+const props = withDefaults(defineProps<{
+  open: boolean
+  items: AnchoredMenuItem[]
+  anchorEl?: HTMLElement | null
+  anchorRect?: DOMRect | null
+  point?: { x: number; y: number } | null
+  align?: 'start' | 'end'
+  minWidth?: number
+}>(), {
+  anchorEl: null,
+  anchorRect: null,
+  point: null,
+  align: 'start',
+  minWidth: 180,
+})
+
+const emit = defineEmits<{
+  (e: 'close'): void
+  (e: 'select', item: AnchoredMenuItem): void
+}>()
+
+const menuRef = ref<HTMLElement | null>(null)
+const position = ref({ top: 0, left: 0 })
+const positioned = ref(false)
+let lastAnchorEl: HTMLElement | null = null
+
+const menuStyle = computed(() => ({
+  top: `${position.value.top}px`,
+  left: `${position.value.left}px`,
+  minWidth: `${props.minWidth}px`,
+  visibility: positioned.value ? ('visible' as const) : ('hidden' as const),
+}))
+
+const updatePosition = async () => {
+  if (!props.open) return
+  positioned.value = false
+  await nextTick()
+  const el = menuRef.value
+  if (!el) return
+
+  const margin = 8
+  const gap = 6
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const menuRect = el.getBoundingClientRect()
+  const menuWidth = menuRect.width || props.minWidth
+  const menuHeight = menuRect.height || 160
+
+  let left = margin
+  let top = margin
+
+  if (props.point) {
+    left = props.point.x
+    top = props.point.y
+    if (left + menuWidth > vw - margin) {
+      left = Math.max(margin, props.point.x - menuWidth)
+    }
+    if (top + menuHeight > vh - margin) {
+      top = Math.max(margin, props.point.y - menuHeight)
+    }
+  } else {
+    const rect = props.anchorRect || props.anchorEl?.getBoundingClientRect() || null
+    if (rect) {
+      left = props.align === 'end' ? rect.right - menuWidth : rect.left
+      top = rect.bottom + gap
+
+      if (top + menuHeight > vh - margin) {
+        const flippedTop = rect.top - gap - menuHeight
+        if (flippedTop >= margin) {
+          top = flippedTop
+        } else {
+          top = Math.max(margin, vh - margin - menuHeight)
+        }
+      }
+      if (left + menuWidth > vw - margin) {
+        left = Math.max(margin, vw - margin - menuWidth)
+      }
+      if (left < margin) left = margin
+    }
+  }
+
+  left = Math.min(Math.max(margin, left), Math.max(margin, vw - margin - menuWidth))
+  top = Math.min(Math.max(margin, top), Math.max(margin, vh - margin - menuHeight))
+
+  position.value = { top: Math.round(top), left: Math.round(left) }
+  positioned.value = true
+}
+
+const closeAndRestoreFocus = () => {
+  const target = lastAnchorEl
+  lastAnchorEl = null
+  emit('close')
+  if (target && target.isConnected) {
+    nextTick(() => {
+      try { target.focus({ preventScroll: true }) } catch {}
+    })
+  }
+}
+
+const handleSelect = (item: AnchoredMenuItem) => {
+  if (item.disabled) return
+  item.onSelect?.()
+  emit('select', item)
+  closeAndRestoreFocus()
+}
+
+const handleKeydown = (event: KeyboardEvent) => {
+  if (!props.open) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closeAndRestoreFocus()
+  }
+}
+
+const handleViewportChange = () => {
+  if (props.open) closeAndRestoreFocus()
+}
+
+const attachListeners = () => {
+  window.addEventListener('keydown', handleKeydown, true)
+  window.addEventListener('resize', handleViewportChange)
+  window.addEventListener('scroll', handleViewportChange, true)
+}
+
+const detachListeners = () => {
+  window.removeEventListener('keydown', handleKeydown, true)
+  window.removeEventListener('resize', handleViewportChange)
+  window.removeEventListener('scroll', handleViewportChange, true)
+}
+
+watch(
+  () => [props.open, props.anchorEl, props.anchorRect, props.point, props.align] as const,
+  ([isOpen]) => {
+    if (isOpen) {
+      lastAnchorEl = props.anchorEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+      attachListeners()
+      void updatePosition()
+    } else {
+      positioned.value = false
+      detachListeners()
+    }
+  },
+  { immediate: true },
+)
+
+onUnmounted(() => {
+  detachListeners()
+})
+</script>
+
+<template>
+  <Teleport to="body">
+    <div
+      v-if="open"
+      class="fixed inset-0 z-[260]"
+      @pointerdown.self="closeAndRestoreFocus"
+      @contextmenu.prevent="closeAndRestoreFocus"
+    >
+      <div
+        ref="menuRef"
+        role="menu"
+        :style="menuStyle"
+        class="anchored-menu glass-floating-surface fixed z-[261] p-1.5 rounded-[14px] shadow-2xl select-none"
+        @click.stop
+      >
+        <template v-for="item in items" :key="item.key">
+          <div
+            v-if="item.dividerBefore"
+            class="my-1 mx-1.5 h-px bg-[color-mix(in_srgb,var(--app-border)_85%,transparent)]"
+            role="separator"
+          ></div>
+          <button
+            type="button"
+            role="menuitem"
+            :disabled="item.disabled"
+            class="anchored-menu-item w-full px-2.5 h-8 rounded-[9px] flex items-center gap-2.5 text-left text-[12.5px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            :class="{
+              'is-danger text-[var(--app-danger)]': item.danger,
+              'is-active text-[var(--app-accent)]': item.active && !item.danger,
+            }"
+            @click="handleSelect(item)"
+          >
+            <AppIcon v-if="item.icon" :name="item.icon" :size="15" class="shrink-0 opacity-85" />
+            <span class="flex-1 truncate">{{ item.label }}</span>
+            <span v-if="item.shortcut" class="text-[11px] opacity-55 font-mono shrink-0">{{ item.shortcut }}</span>
+            <AppIcon
+              v-if="item.active"
+              name="check"
+              :size="14"
+              :stroke-width="2.2"
+              class="shrink-0 text-[var(--app-accent)]"
+            />
+          </button>
+        </template>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.anchored-menu {
+  animation: anchoredMenuIn 140ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  color: var(--app-text);
+  background: color-mix(in srgb, var(--app-surface-raised) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app-border) 92%, transparent);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+}
+
+.anchored-menu-item {
+  color: var(--app-text);
+}
+
+.anchored-menu-item:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--app-text) 7%, transparent);
+}
+
+.anchored-menu-item.is-active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--app-accent) 14%, transparent);
+}
+
+.anchored-menu-item.is-danger {
+  color: var(--app-danger);
+}
+
+.anchored-menu-item.is-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--app-danger) 12%, transparent);
+}
+
+@keyframes anchoredMenuIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+</style>

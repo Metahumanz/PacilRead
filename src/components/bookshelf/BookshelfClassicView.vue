@@ -113,7 +113,11 @@ const handleBatchSuggestionToggle = (tag: string) => {
       </div>
     </div>
 
-    <BookshelfFilterBar :bookshelf="bookshelf" />
+    <BookshelfFilterBar
+      v-if="managementMode || hasActiveFilters"
+      :bookshelf="bookshelf"
+      :force-show-all="managementMode"
+    />
 
     <div v-if="managementMode" class="app-card mb-6 p-3 flex flex-wrap items-center gap-2">
       <select v-model="selectedSeries" class="app-input px-3 py-2 text-[12px] min-w-[8rem]">
