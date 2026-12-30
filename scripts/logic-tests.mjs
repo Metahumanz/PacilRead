@@ -838,4 +838,189 @@ const htmlEscapedChapters = parsers.splitTextIntoChapters('第一章：开始\n<
 assert.equal(htmlEscapedChapters[0].body.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), true)
 assert.equal(htmlEscapedChapters[0].body.includes('A &amp; B &lt; C'), true)
 
+const uiMode = loadTsModule('src/utils/uiMode.ts')
+assert.equal(uiMode.normalizeAppUiMode('modern'), 'modern')
+assert.equal(uiMode.normalizeAppUiMode('classic'), 'classic')
+assert.equal(uiMode.normalizeAppUiMode('other'), null)
+
+assert.deepEqual(plain(uiMode.resolveInitialUiMode({})), {
+  uiMode: 'modern',
+  migratedFromLegacy: false,
+  showModernPrompt: false,
+  needsPersist: true,
+})
+assert.deepEqual(plain(uiMode.resolveInitialUiMode({
+  readingStatsDeviceId: 'dev-1',
+  viewMode: 'grid',
+})), {
+  uiMode: 'classic',
+  migratedFromLegacy: true,
+  showModernPrompt: true,
+  needsPersist: true,
+})
+assert.deepEqual(plain(uiMode.resolveInitialUiMode({
+  app_ui_mode: 'classic',
+  app_ui_mode_migrated_from_legacy: 'true',
+  app_modern_ui_prompt_dismissed: 'true',
+})), {
+  uiMode: 'classic',
+  migratedFromLegacy: true,
+  showModernPrompt: false,
+  needsPersist: false,
+})
+assert.deepEqual(plain(uiMode.resolveInitialUiMode({
+  app_ui_mode: 'modern',
+  app_ui_mode_migrated_from_legacy: 'true',
+  app_modern_ui_prompt_dismissed: 'true',
+})), {
+  uiMode: 'modern',
+  migratedFromLegacy: true,
+  showModernPrompt: false,
+  needsPersist: false,
+})
+assert.deepEqual(plain(uiMode.resolveInitialUiMode({
+  app_ui_mode: 'classic',
+  app_ui_mode_migrated_from_legacy: 'false',
+})), {
+  uiMode: 'classic',
+  migratedFromLegacy: false,
+  showModernPrompt: false,
+  needsPersist: false,
+})
+
+const appThemeConfig = loadTsModule('src/utils/appThemeConfig.ts')
+assert.equal(appThemeConfig.parseColorHex('#1b61c9'), 0x1b61c9)
+assert.equal(appThemeConfig.parseColorHex('FF00897B'), 0x00897b)
+assert.equal(appThemeConfig.parseColorHex('not-a-color'), null)
+assert.equal(appThemeConfig.formatColorHex(0x00897b), '#00897B')
+const signedArgb = appThemeConfig.rgbToArgbInt32(0x1b61c9)
+assert.equal(signedArgb < 0, true)
+assert.equal(appThemeConfig.parseColorAny(signedArgb), 0x1b61c9)
+assert.equal(appThemeConfig.parseColorAny('#D97706'), 0xd97706)
+
+const exportedPreset = appThemeConfig.exportStandalonePresetJson({
+  id: 'preset-1',
+  name: '青碧方案',
+  updatedAt: 1700000000000,
+  config: {
+    basePresetId: 'yunbai',
+    classicPaletteLocked: false,
+    pureBlack: false,
+    primarySeedColor: 0x00897b,
+    schemeVariant: 'vibrant',
+    customSwatches: [0x00897b, 0xd97706],
+  },
+})
+const importedPreset = appThemeConfig.importPresetFromJson(exportedPreset)
+assert.equal(importedPreset.name, '青碧方案')
+assert.equal(importedPreset.config.primarySeedColor, 0x00897b)
+assert.equal(importedPreset.config.schemeVariant, 'vibrant')
+assert.equal(importedPreset.config.classicPaletteLocked, false)
+assert.deepEqual(plain(importedPreset.config.customSwatches), [0x00897b, 0xd97706])
+
+const bareImported = appThemeConfig.importPresetFromJson(JSON.stringify({
+  primarySeedColor: -2525434, // 0xFFD97706 signed 32-bit ARGB from Android
+  schemeVariant: 'tonal',
+  classicPaletteLocked: false,
+  pureBlack: true,
+}), '安卓导入')
+assert.equal(bareImported.name, '安卓导入')
+assert.equal(bareImported.config.primarySeedColor, 0xd97706)
+assert.equal(bareImported.config.pureBlack, true)
+assert.throws(() => appThemeConfig.importPresetFromJson('{bad json'), /无法解析 JSON/)
+assert.throws(() => appThemeConfig.importPresetFromJson(JSON.stringify({ format: 'other', version: 1 })), /不支持/)
+
+const dynamicPalette = loadTsModule('src/utils/dynamicPalette.ts')
+assert.equal(dynamicPalette.resolveDynamicPalette({
+  config: appThemeConfig.defaultAppThemeConfig(),
+  isDark: false,
+  darkStyle: 'yemu',
+}), null)
+
+for (const variant of appThemeConfig.APP_COLOR_SCHEME_VARIANTS.map(v => v.value)) {
+  for (const mode of [
+    { isDark: false, pureBlack: false },
+    { isDark: true, pureBlack: false },
+    { isDark: true, pureBlack: true },
+  ]) {
+    const palette = dynamicPalette.generateDynamicPalette({
+      seed: 0x00897b,
+      variant,
+      isDark: mode.isDark,
+      pureBlack: mode.pureBlack,
+    })
+    assert.equal(dynamicPalette.contrastRatio(palette.text, palette.surface) >= 7.0, true, `${variant} ${mode.isDark} text contrast`)
+    assert.equal(dynamicPalette.contrastRatio(palette.secondaryText, palette.surface) >= 4.5, true, `${variant} ${mode.isDark} secondary contrast`)
+    assert.equal(dynamicPalette.contrastRatio(palette.accent, palette.surface) >= 3.4, true, `${variant} ${mode.isDark} accent contrast`)
+    if (mode.isDark && mode.pureBlack) {
+      assert.equal(palette.background, 0x000000)
+    }
+  }
+}
+
+assert.equal(dynamicPalette.extractSeedFromReaderPalette(0xcce8cf, 0x2a4b2a) !== appThemeConfig.DEFAULT_SEED_COLOR, true)
+assert.equal(dynamicPalette.extractSeedFromReaderPalette(0xffffff, 0x111111), appThemeConfig.DEFAULT_SEED_COLOR)
+
+// Stage 1B bookshelf alignment tests
+assert.equal(
+  bookshelfManagement.matchesBookshelfFilters(
+    { title: '沙丘', author: '弗兰克·赫伯特', tags: ['科幻', '太空歌剧'], series: '沙丘系列', readingStatus: 'reading' },
+    { query: '太空歌剧' },
+  ),
+  true,
+)
+assert.equal(
+  bookshelfManagement.matchesBookshelfFilters(
+    { title: '沙丘', author: '弗兰克·赫伯特', tags: ['科幻', '太空歌剧'], series: '沙丘系列', readingStatus: 'reading' },
+    { tags: ['科幻', '太空歌剧'], tagMatchMode: 'all' },
+  ),
+  true,
+)
+assert.equal(
+  bookshelfManagement.matchesBookshelfFilters(
+    { title: '沙丘', author: '弗兰克·赫伯特', tags: ['科幻'], series: '沙丘系列', readingStatus: 'reading' },
+    { tags: ['科幻', '太空歌剧'], tagMatchMode: 'all' },
+  ),
+  false,
+)
+assert.equal(
+  bookshelfManagement.matchesBookshelfFilters(
+    { title: '沙丘', author: '弗兰克·赫伯特', tags: ['科幻'], series: '沙丘系列', readingStatus: 'reading' },
+    { tags: ['科幻', '太空歌剧'], tagMatchMode: 'any' },
+  ),
+  true,
+)
+assert.deepEqual(
+  plain(bookshelfManagement.collectTagCounts([
+    { tags: ['科幻', '长篇', '科幻'] },
+    { tags: ['科幻', '历史'] },
+    { tags: ['历史'] },
+  ])),
+  [
+    { tag: '科幻', count: 2 },
+    { tag: '历史', count: 2 },
+    { tag: '长篇', count: 1 },
+  ],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.collectSeriesCounts([
+    { series: '地球往事' },
+    { series: '地球往事' },
+    { series: '' },
+    { series: '凡人流' },
+  ])),
+  [
+    { series: '地球往事', count: 2 },
+    { series: '凡人流', count: 1 },
+  ],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.extractFolderTags(['  科幻  ', '.hidden', '赛博   朋克', '科幻', '这是一个超过二十四个字符的超级长目录名称测试一下截断'])),
+  ['科幻', '赛博 朋克', '这是一个超过二十四个字符的超级长目录名称测试一下'],
+)
+assert.equal(bookshelfManagement.toggleTagInCommaString('科幻, 历史', '长篇'), '科幻, 历史, 长篇')
+assert.equal(bookshelfManagement.toggleTagInCommaString('科幻, 历史', '科幻'), '历史')
+assert.equal(bookshelfManagement.clearSpecificSeriesFromValue('地球往事', ['凡人流', '地球往事']), true)
+assert.equal(bookshelfManagement.clearSpecificSeriesFromValue('沙丘', ['凡人流', '地球往事']), false)
+
 console.log('logic tests passed')
