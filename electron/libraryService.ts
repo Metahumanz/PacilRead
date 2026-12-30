@@ -69,6 +69,17 @@ function ensureDataDir(): void {
   mkdirSync(DATA_DIR, { recursive: true })
 }
 
+export function backupIdentityMigration(): string {
+  const backupDir = join(DATA_DIR, `identity-migration-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+  mkdirSync(backupDir, { recursive: true })
+  for (const entityType of ['books', 'bookmarks', 'readingStats'] as const) {
+    const fileName = JSON_FILES[entityType]
+    const source = join(DATA_DIR, fileName)
+    if (existsSync(source)) copyFileSync(source, join(backupDir, fileName))
+  }
+  return backupDir
+}
+
 function readJsonEntity<T>(entityType: JsonEntityType, defaultVal: T): T {
   if (jsonEntityCache.has(entityType)) {
     return jsonEntityCache.get(entityType) as T

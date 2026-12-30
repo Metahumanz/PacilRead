@@ -6,6 +6,7 @@ import {
 import { createWebdavClient } from './useWebdavClient'
 import { buildPacilReadBaseUrl } from '../utils/webdav'
 import { normalizeBookMetadata } from '../utils/bookMetadata'
+import { canonicalizeBooks, canonicalizeBookmarks, canonicalizeStats } from '../utils/bookIdentity'
 import {
   formatOptionalAssetWarning,
   shouldSkipSourceFileForSnapshot,
@@ -93,6 +94,15 @@ function buildSyncEntities(dataStore = useDataStore()): SyncEntityPayloads {
     themes: entities.themes,
     bookmarks: entities.bookmarks,
     readingStats: entities.readingStats,
+  }
+}
+
+async function canonicalizeSyncEntities(entities: SyncEntityPayloads): Promise<SyncEntityPayloads> {
+  return {
+    ...entities,
+    books: await canonicalizeBooks(entities.books || []),
+    bookmarks: await canonicalizeBookmarks(entities.bookmarks || []),
+    readingStats: await canonicalizeStats(entities.readingStats || []),
   }
 }
 
@@ -281,7 +291,7 @@ export async function previewSyncDiff(): Promise<{
   try {
     const dataStore = await ensureDataStoreLoaded()
     const localEntities = buildSyncEntities(dataStore)
-    const remoteEntities = remapRemoteSyncEntityIds(localEntities, await downloadRemoteSyncEntities())
+    const remoteEntities = remapRemoteSyncEntityIds(localEntities, await canonicalizeSyncEntities(await downloadRemoteSyncEntities() as SyncEntityPayloads))
     return {
       success: true,
       preview: buildSyncDiffPreview(localEntities as any, remoteEntities as any),
@@ -299,8 +309,8 @@ export async function applySyncResolution(
     const dataStore = await ensureDataStoreLoaded(onProgress)
     onProgress?.('正在下载远端差异数据...')
     const localEntities = buildSyncEntities(dataStore)
-    const remoteEntities = remapRemoteSyncEntityIds(localEntities, await downloadRemoteSyncEntities())
-    const merged = applySyncDiffResolution(localEntities as any, remoteEntities as any, resolutions)
+    const remoteEntities = remapRemoteSyncEntityIds(localEntities, await canonicalizeSyncEntities(await downloadRemoteSyncEntities() as SyncEntityPayloads))
+    const merged = await canonicalizeSyncEntities(applySyncDiffResolution(localEntities as any, remoteEntities as any, resolutions))
 
     onProgress?.('正在应用选择结果...')
     await dataStore.replaceAllEntities(merged)
@@ -1021,6 +1031,7 @@ export async function fullRestoreV8(
     await collectLegacySettings('sync/settings.json')
 
     onProgress?.('正在应用数据...')
+    Object.assign(entities, await canonicalizeSyncEntities(entities as SyncEntityPayloads))
     await dataStore.replaceAllEntities(entities as any)
     dataStore.dataLoaded.value = true
 
@@ -1074,13 +1085,13 @@ export async function incrementalBackupV8(
 
     if (remoteManifest) {
       onProgress?.('正在保留其他设备的云端独有数据...')
-      const remoteEntities = remapRemoteSyncEntityIds(localEntities, await downloadRemoteSyncEntities())
+      const remoteEntities = remapRemoteSyncEntityIds(localEntities, await canonicalizeSyncEntities(await downloadRemoteSyncEntities() as SyncEntityPayloads))
       const preview = buildSyncDiffPreview(localEntities, remoteEntities)
       const preserveResolutions: SyncResolutionMap = {}
       for (const item of preview.items) {
         if (item.status === 'conflict') preserveResolutions[item.id] = 'local'
       }
-      entities = applySyncDiffResolution(localEntities, remoteEntities, preserveResolutions)
+      entities = await canonicalizeSyncEntities(applySyncDiffResolution(localEntities, remoteEntities, preserveResolutions))
     }
 
     onProgress?.('正在生成本地清单...')
@@ -1158,8 +1169,9 @@ export async function incrementalRestoreV8(
     }
 
     const localEntities = buildSyncEntities(dataStore)
-    const remoteEntities = remapRemoteSyncEntityIds(localEntities, await downloadRemoteSyncEntities())
-    const mergedEntities = applySyncDiffResolution(localEntities, remoteEntities, {})
+    const remoteEntities = remapRemoteSyncEntityIds(localEntities, await canonicalizeSyncEntities(await downloadRemoteSyncEntities() as SyncEntityPayloads))
+    const mergedEntities = await canonicalizeSyncEntities(applySyncDiffResolution(localEntities, remoteEntities, {}))
+    await window.electronAPI.data.backupIdentityMigration()
     for (const entity of ENTITY_TYPES) {
       const fileName = `${entity}.json`
       if (entityJson(localEntities, entity) === entityJson(mergedEntities, entity)) continue

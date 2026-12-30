@@ -8,6 +8,7 @@ declare module '*.vue' {
 
 export interface ElectronAPI {
   data: {
+    backupIdentityMigration: () => Promise<string>
     readEntity: (entityType: string) => Promise<any>
     writeEntity: (entityType: string, data: unknown) => Promise<void>
   }

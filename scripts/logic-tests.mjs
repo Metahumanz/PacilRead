@@ -172,6 +172,7 @@ assert.deepEqual(
 )
 
 const v8Requests = []
+const identityMigrationEvents = []
 const diskEntities = {
   books: [{ id: 1, title: 'Loaded book', author: 'Test', sourceFile: null, coverFile: null }],
   chapters: [{
@@ -198,6 +199,8 @@ globalThis.__logicTestWindow = {
   electronAPI: {
     data: {
       readEntity: async (entity) => diskEntities[entity],
+      writeEntity: async (entity, data) => { identityMigrationEvents.push(`write:${entity}`); diskEntities[entity] = data },
+      backupIdentityMigration: async () => { identityMigrationEvents.push('backup'); return resolve(tmpdir(), 'identity-migration-test') },
     },
     app: {
       getPath: async () => tmpdir(),
@@ -284,6 +287,7 @@ v8Store.dataLoaded.value = false
 const v8Progress = []
 const v8BackupResult = await v8Sync.fullBackupV8((message) => v8Progress.push(message))
 assert.equal(v8BackupResult.success, true)
+assert.equal(identityMigrationEvents[0], 'backup')
 assert.equal(v8Progress[0], '正在加载本地数据...')
 assert.equal(v8Store.dataLoaded.value, true)
 const uploadedBooksJson = v8Requests.find((request) => (
@@ -498,6 +502,24 @@ assert.equal(bookMetadata.shouldAutoMarkFinished({
 const readingProgress = loadTsModule('src/utils/readingProgress.ts')
 assert.deepEqual(plain(readingProgress.restoreReadingPosition(628, 'char')), { pageIndex: 0, charOffset: 628 })
 assert.deepEqual(plain(readingProgress.restoreReadingPosition(5, undefined)), { pageIndex: 5, charOffset: null })
+
+const bookIdentity = loadTsModule('src/utils/bookIdentity.ts')
+const canonicalThreeBody = 'e7e6091acb0cc44ca4cd526302d4150c0950accc864b1bc7962249c731d93b29'
+const oldThreeBody = 'f430d8053b26af0addcc37200dabb798f426276b5aed0566e319c262e0a05354'
+assert.equal(await bookIdentity.canonicalBookIdentity(oldThreeBody, '三体', '刘慈欣'), canonicalThreeBody)
+assert.equal(await bookIdentity.canonicalBookIdentity('', '\u00a0三\u3000体\u202f', '\ufeff刘\u00a0慈欣\u3000'), 'e5b4c9e9299edbfcb3132be5df5087d2bb72c19b97f8a4143b19063030efe738')
+assert.equal(await bookIdentity.canonicalBookIdentity('06d5ecf6a3c412249ced042ba440e5f8c6109eb5a452dd95d515a875c0ccba40', '\u00a0三\u3000体\u202f', '\ufeff刘\u00a0慈欣\u3000'), 'e5b4c9e9299edbfcb3132be5df5087d2bb72c19b97f8a4143b19063030efe738')
+assert.equal(await bookIdentity.canonicalBookIdentity('', 'İSTANBUL', 'MÜLLER'), 'd87f5109670247323053d28d7affcaf33b4d364efe287d4d7fc9f86e73ada5e1')
+const aliasedStats = await bookIdentity.canonicalizeStats([
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: oldThreeBody, bookTitle: '三体', bookAuthor: '刘慈欣', durationSeconds: 120, charCount: 50, updatedAt: 1 },
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: canonicalThreeBody, bookTitle: '三体', bookAuthor: '刘慈欣', durationSeconds: 120, charCount: 50, updatedAt: 2 },
+])
+assert.equal(aliasedStats.length, 1)
+assert.equal(aliasedStats[0].durationSeconds, 120)
+const canonicalRemoteBook = (await bookIdentity.canonicalizeBooks([
+  { id: 17, title: '三体', author: '刘慈欣', readingStatsKey: oldThreeBody },
+]))[0]
+assert.equal(canonicalRemoteBook.readingStatsKey, canonicalThreeBody)
 
 const syncDiff = loadTsModule('src/utils/syncDiff.ts')
 const diffPreview = syncDiff.buildSyncDiffPreview({
@@ -1030,5 +1052,31 @@ assert.equal(bookshelfManagement.toggleTagInCommaString('科幻, 历史', '长�
 assert.equal(bookshelfManagement.toggleTagInCommaString('科幻, 历史', '科幻'), '历史')
 assert.equal(bookshelfManagement.clearSpecificSeriesFromValue('地球往事', ['凡人流', '地球往事']), true)
 assert.equal(bookshelfManagement.clearSpecificSeriesFromValue('沙丘', ['凡人流', '地球往事']), false)
+
+if (process.env.PACILREAD_IDENTITY_SNAPSHOT) {
+  const snapshotDir = process.env.PACILREAD_IDENTITY_SNAPSHOT
+  const snapshot = (name) => JSON.parse(readFileSync(resolve(snapshotDir, name), 'utf8'))
+  const rawBooks = snapshot('books.json')
+  const rawBookmarks = snapshot('bookmarks.json')
+  const rawStats = snapshot('readingStats.json')
+  const restoredBooks = await bookIdentity.canonicalizeBooks(rawBooks)
+  const restoredBookmarks = await bookIdentity.canonicalizeBookmarks(rawBookmarks)
+  const restoredStats = await bookIdentity.canonicalizeStats(rawStats)
+  assert.deepEqual(plain(restoredBooks.map(book => book.id)), rawBooks.map(book => book.id))
+  assert.deepEqual(plain(restoredBookmarks.map(bookmark => bookmark.id)), rawBookmarks.map(bookmark => bookmark.id))
+  assert.equal(restoredBooks.every(book => book.readingStatsKey !== ''), true)
+  const localBooks = restoredBooks.map(book => ({ ...book, id: book.id + 1000 }))
+  const remapped = syncDiff.remapRemoteSyncEntityIds(
+    { books: localBooks, chapters: [], rules: [], themes: [], bookmarks: [], readingStats: [] },
+    { books: restoredBooks, chapters: [], rules: [], themes: [], bookmarks: [], readingStats: restoredStats },
+  )
+  assert.deepEqual(plain(remapped.books.map(book => book.id)), plain(localBooks.map(book => book.id)))
+  if (restoredStats.length) {
+    const withDuplicate = await bookIdentity.canonicalizeStats([...rawStats, { ...restoredStats[0] }])
+    const total = rows => rows.reduce((sum, row) => sum + row.durationSeconds, 0)
+    assert.equal(total(withDuplicate), total(restoredStats))
+  }
+  console.log(`real snapshot metadata passed: ${rawBooks.length} books, ${rawBookmarks.length} bookmarks, ${rawStats.length} stats rows`)
+}
 
 console.log('logic tests passed')

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 contextBridge.exposeInMainWorld('electronAPI', {
   data: {
+    backupIdentityMigration: () => ipcRenderer.invoke('data:backupIdentityMigration'),
     readEntity: (entityType: string) => ipcRenderer.invoke('data:readEntity', entityType),
     writeEntity: (entityType: string, data: unknown) => ipcRenderer.invoke('data:writeEntity', entityType, data),
   },

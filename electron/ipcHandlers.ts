@@ -23,6 +23,7 @@ import {
 import { getCurrentDisplayRefreshRate, getMainWindow, setNativeThemeSource } from './appWindow'
 import { isPortableBuild } from './runtime'
 import {
+  backupIdentityMigration,
   batchClassifyBooksJson,
   createBookChapterTextZip,
   deleteBookJson,
@@ -426,6 +427,7 @@ export function registerIpcHandlers(): void {
     const safeEntityType = assertKnownEntityType(entityType)
     return readJsonEntity(safeEntityType, ENTITY_DEFAULTS[safeEntityType])
   })
+  ipcMain.handle('data:backupIdentityMigration', async () => backupIdentityMigration())
   
   ipcMain.handle('data:writeEntity', async (_, entityType: string, data: unknown) => {
     writeJsonEntity(assertKnownEntityType(entityType), data)
