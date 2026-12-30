@@ -28,6 +28,8 @@ import {
 } from '../composables/useReadingStats'
 import { useAppTheme } from '../composables/useAppTheme'
 import { useSettings } from '../composables/useSettings'
+import { notify, notifyError } from '../composables/useNotifications'
+import AppIcon from './common/AppIcon.vue'
 import {
   getAnnualReportAvailableMetricDisplays,
   isAnnualReportMetricKey,
@@ -72,7 +74,8 @@ const previewFrame = ref<HTMLElement | null>(null)
 const previewScale = ref(0.5)
 const selectedAnnualReportMetrics = ref<AnnualReportMetricKey[]>([])
 const syncStatusText = ref('')
-const { resolvedBucket } = useAppTheme()
+const { resolvedBucket, appUiMode } = useAppTheme()
+const isModern = computed(() => appUiMode.value === 'modern')
 const { webdavUrl, webdavSyncReadingStats } = useSettings()
 
 const periodOptions: Array<{ value: ReadingStatsPeriod; label: string }> = [
@@ -355,7 +358,7 @@ const formatEstimate = (seconds: number | null) => {
 
 const exportReport = async (format: 'html' | 'json') => {
   if (!currentReportHasData.value) {
-    window.alert(`暂无可生成的${reportKindLabel.value}`)
+    notify({ type: 'info', message: `暂无可生成的${reportKindLabel.value}` })
     return
   }
   exporting.value = true
@@ -464,7 +467,7 @@ const openImageExportDialog = async () => {
     await attachPreviewResizeObserver()
   } catch (error) {
     console.error('Prepare reading report preview failed:', error)
-    window.alert(error instanceof Error ? error.message : '生成预览失败')
+    notifyError(error instanceof Error ? error.message : '生成预览失败')
   } finally {
     imagePreviewLoading.value = false
   }
@@ -495,7 +498,7 @@ const exportReportImage = async () => {
     showImageExportDialog.value = false
   } catch (error) {
     console.error('Export reading report image failed:', error)
-    window.alert(error instanceof Error ? error.message : '导出图片失败')
+    notifyError(error instanceof Error ? error.message : '导出图片失败')
   } finally {
     exporting.value = false
   }
@@ -561,9 +564,10 @@ watch(showImageExportDialog, (shown) => {
         <div class="flex items-center gap-3 mb-2">
           <button
             @click="emit('back')"
-            class="app-button px-3 py-1.5 text-[13px]"
+            class="app-button px-3 py-1.5 text-[13px] inline-flex items-center gap-1.5"
           >
-            返回
+            <AppIcon v-if="isModern" name="arrow-left" :size="15" />
+            <span>返回</span>
           </button>
           <h2 class="app-title text-[22px] font-semibold">{{ headerTitle }}</h2>
         </div>
@@ -575,9 +579,10 @@ watch(showImageExportDialog, (shown) => {
         <button
           @click="syncAndReload()"
           :disabled="syncing"
-          class="app-button app-button-primary px-4 py-2 text-[13px] disabled:opacity-50"
+          class="app-button app-button-primary px-4 py-2 text-[13px] disabled:opacity-50 inline-flex items-center gap-1.5"
         >
-          {{ syncing ? '同步中...' : '同步云端统计' }}
+          <AppIcon v-if="isModern" name="refresh" :size="14" :class="{ 'animate-spin': syncing }" />
+          <span>{{ syncing ? '同步中...' : '同步云端统计' }}</span>
         </button>
       </div>
     </div>
@@ -603,7 +608,8 @@ watch(showImageExportDialog, (shown) => {
                 :disabled="exporting"
                 @click="closeImageExportDialog"
               >
-                x
+                <AppIcon v-if="isModern" name="x" :size="16" />
+                <template v-else>x</template>
               </button>
             </div>
 
@@ -825,7 +831,14 @@ watch(showImageExportDialog, (shown) => {
             <div class="text-[15px] font-semibold app-title">连续阅读日历</div>
             <div class="text-[12px] app-muted mt-1">最长连续 {{ calendar.longestStreak }} 天</div>
           </div>
-          <div class="text-[11px] app-muted">近 90 天</div>
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-1 text-[10px] app-muted" aria-hidden="true">
+              <span>少</span>
+              <span v-for="lvl in [0, 1, 2, 3, 4]" :key="lvl" class="calendar-legend-cell" :class="`is-${lvl}`"></span>
+              <span>多</span>
+            </div>
+            <div class="text-[11px] app-muted">近 90 天</div>
+          </div>
         </div>
         <div class="calendar-grid">
           <div
@@ -854,11 +867,17 @@ watch(showImageExportDialog, (shown) => {
           <div class="text-[12px] app-muted mt-1">{{ currentRangeLabel }}</div>
         </div>
         <button
-          v-for="item in ranking"
+          v-for="(item, idx) in ranking"
           :key="item.bookIdentity"
           class="app-row w-full flex items-center gap-4 px-5 py-4 text-left"
           @click="item.localBookId && emit('open-book-stats', item.localBookId)"
         >
+          <span
+            class="w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-bold shrink-0"
+            :class="idx < 3 ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)]' : 'bg-[var(--app-surface-secondary)] app-muted'"
+          >
+            {{ idx + 1 }}
+          </span>
           <BookCover
             class="w-12 h-16 rounded-[var(--app-radius-input)] shrink-0 border border-[var(--app-border)]"
             :cover-path="item.coverPath"
@@ -891,27 +910,30 @@ watch(showImageExportDialog, (shown) => {
           <div class="report-actions">
             <button
               type="button"
-              class="app-button px-3 py-1.5 text-[12px] disabled:opacity-50"
+              class="app-button px-3 py-1.5 text-[12px] disabled:opacity-50 inline-flex items-center gap-1.5"
               :disabled="exporting || !currentReportHasData"
               @click="exportReport('html')"
             >
-              生成 HTML
+              <AppIcon v-if="isModern" name="file-text" :size="14" />
+              <span>生成 HTML</span>
             </button>
             <button
               type="button"
-              class="app-button px-3 py-1.5 text-[12px] disabled:opacity-50"
+              class="app-button px-3 py-1.5 text-[12px] disabled:opacity-50 inline-flex items-center gap-1.5"
               :disabled="exporting || !currentReportHasData"
               @click="exportReport('json')"
             >
-              生成 JSON
+              <AppIcon v-if="isModern" name="download" :size="14" />
+              <span>生成 JSON</span>
             </button>
             <button
               type="button"
-              class="app-button px-3 py-1.5 text-[12px] disabled:opacity-50"
+              class="app-button app-button-primary px-3 py-1.5 text-[12px] disabled:opacity-50 inline-flex items-center gap-1.5"
               :disabled="exporting || imagePreviewLoading || !currentReportHasData"
               @click="openImageExportDialog"
             >
-              {{ imagePreviewLoading ? '准备预览...' : '图片预览' }}
+              <AppIcon v-if="isModern" name="image" :size="14" />
+              <span>{{ imagePreviewLoading ? '准备预览...' : '图片预览' }}</span>
             </button>
           </div>
         </div>
@@ -945,7 +967,7 @@ watch(showImageExportDialog, (shown) => {
   min-height: 2.25rem;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-input);
-  background: rgba(var(--app-glass-strong-rgb), var(--app-glass-opacity, 0.8));
+  background: var(--app-surface-secondary);
 }
 
 .period-toggle-button,
@@ -989,7 +1011,7 @@ watch(showImageExportDialog, (shown) => {
   padding: 0.85rem;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-input);
-  background: rgba(var(--app-glass-strong-rgb), 0.42);
+  background: var(--app-surface-secondary);
 }
 
 .current-range-meta span,
@@ -1040,10 +1062,22 @@ watch(showImageExportDialog, (shown) => {
   border: 1px solid color-mix(in srgb, var(--app-border) 70%, transparent);
 }
 
-.calendar-cell.is-1 { background: color-mix(in srgb, var(--app-accent) 24%, transparent); }
-.calendar-cell.is-2 { background: color-mix(in srgb, var(--app-accent) 42%, transparent); }
-.calendar-cell.is-3 { background: color-mix(in srgb, var(--app-accent) 62%, transparent); }
-.calendar-cell.is-4 { background: color-mix(in srgb, var(--app-accent) 82%, transparent); }
+.calendar-legend-cell {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--app-text-muted) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app-border) 70%, transparent);
+}
+
+.calendar-cell.is-1,
+.calendar-legend-cell.is-1 { background: color-mix(in srgb, var(--app-accent) 24%, transparent); }
+.calendar-cell.is-2,
+.calendar-legend-cell.is-2 { background: color-mix(in srgb, var(--app-accent) 42%, transparent); }
+.calendar-cell.is-3,
+.calendar-legend-cell.is-3 { background: color-mix(in srgb, var(--app-accent) 62%, transparent); }
+.calendar-cell.is-4,
+.calendar-legend-cell.is-4 { background: color-mix(in srgb, var(--app-accent) 82%, transparent); }
 
 .image-export-layout {
   display: grid;

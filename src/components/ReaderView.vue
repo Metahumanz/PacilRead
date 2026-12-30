@@ -17,6 +17,8 @@ import { useReaderPrewarm } from '../composables/useReaderPrewarm'
 import { useReaderProgress } from '../composables/useReaderProgress'
 import { usePageFlipScheduler } from '../composables/usePageFlipScheduler'
 import { createBookmark, type BookmarkTarget } from '../composables/useBookmarks'
+import { confirmDialog } from '../composables/useConfirmDialog'
+import { notifyError } from '../composables/useNotifications'
 import { computeReaderPageMetrics } from '../utils/readerLayout'
 import { perfLog, perfNow } from '../utils/perf'
 import { isSimilarRemoteProgress } from '../utils/remoteProgress'
@@ -849,8 +851,14 @@ const {
   handleTtsClick, loadVoices, injectHighlightStyles, speakText,
 } = tts
 
-const handleMissingMimoKey = () => {
-  if (confirm('尚未配置小米 MiMo API Key，是否立即前往设置？')) {
+const handleMissingMimoKey = async () => {
+  const confirmed = await confirmDialog({
+    title: '尚未配置小米 MiMo API Key',
+    message: '使用小米 MiMo 语音需要先配置 API Key，是否立即前往控制台获取？',
+    confirmText: '前往配置',
+    cancelText: '暂不',
+  })
+  if (confirmed) {
     showMenu.value = true
     openPanel('tts')
     window.open('https://platform.xiaomimimo.com/#/console/api-keys', '_blank')
@@ -859,7 +867,7 @@ const handleMissingMimoKey = () => {
 
 const startTts = () => {
   const res = tts.startTts(ttsSleepDurationMs.value)
-  if (res === 'MIMO_KEY_MISSING') handleMissingMimoKey()
+  if (res === 'MIMO_KEY_MISSING') void handleMissingMimoKey()
 }
 
 // ---- Auto Page ----
@@ -1567,7 +1575,7 @@ const generateShareCard = async () => {
     showCopyModal.value = false
     showSharePreview.value = true
   } catch (error) {
-    alert(`生成分享卡失败: ${(error as Error).message}`)
+    notifyError(`生成分享卡失败: ${(error as Error).message}`)
   } finally {
     shareCardGenerating.value = false
   }

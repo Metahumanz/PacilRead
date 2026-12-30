@@ -6,34 +6,124 @@ import {
   type BookmarkRecord,
   type BookmarkTarget,
 } from '../composables/useBookmarks'
+import { useAppTheme } from '../composables/useAppTheme'
+import { confirmDialog } from '../composables/useConfirmDialog'
+import { notifySuccess } from '../composables/useNotifications'
+import AppIcon from './common/AppIcon.vue'
 import BookCover from './common/BookCover.vue'
 
 const emit = defineEmits<{
   (e: 'open-book', bookId: number, target: BookmarkTarget): void
 }>()
 
+const { appUiMode } = useAppTheme()
+const isModern = computed(() => appUiMode.value === 'modern')
+
 const bookmarks = ref<BookmarkRecord[]>([])
 const loading = ref(true)
 const searchQuery = ref('')
+const selectedBookFilter = ref('all')
+const managementMode = ref(false)
+const selectedUuids = ref<Set<string>>(new Set())
+
+const bookKeyOf = (bookmark: BookmarkRecord) => (
+  bookmark.bookIdentity || (bookmark.bookId ? `book:${bookmark.bookId}` : `title:${bookmark.bookTitle}`)
+)
+
+const bookFilterOptions = computed(() => {
+  const counts = new Map<string, { key: string; label: string; count: number }>()
+  for (const bookmark of bookmarks.value) {
+    const key = bookKeyOf(bookmark)
+    const existing = counts.get(key)
+    if (existing) {
+      existing.count += 1
+    } else {
+      counts.set(key, {
+        key,
+        label: bookmark.bookTitle || '未命名书籍',
+        count: 1,
+      })
+    }
+  }
+  return Array.from(counts.values()).sort((a, b) => (
+    b.count - a.count || a.label.localeCompare(b.label, 'zh-CN')
+  ))
+})
 
 const filteredBookmarks = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
-  if (!query) return bookmarks.value
-  return bookmarks.value.filter((bookmark) => (
-    bookmark.bookTitle.toLowerCase().includes(query) ||
-    bookmark.bookAuthor.toLowerCase().includes(query) ||
-    bookmark.chapterTitle.toLowerCase().includes(query) ||
-    bookmark.summary.toLowerCase().includes(query)
-  ))
+  return bookmarks.value.filter((bookmark) => {
+    if (selectedBookFilter.value !== 'all' && bookKeyOf(bookmark) !== selectedBookFilter.value) {
+      return false
+    }
+    if (!query) return true
+    return (
+      bookmark.bookTitle.toLowerCase().includes(query) ||
+      bookmark.bookAuthor.toLowerCase().includes(query) ||
+      bookmark.chapterTitle.toLowerCase().includes(query) ||
+      bookmark.summary.toLowerCase().includes(query)
+    )
+  })
 })
+
+const selectedCount = computed(() => selectedUuids.value.size)
+
+const allFilteredSelected = computed(() => (
+  filteredBookmarks.value.length > 0 &&
+  filteredBookmarks.value.every((bookmark) => selectedUuids.value.has(bookmark.uuid))
+))
+
+const toggleManagementMode = () => {
+  managementMode.value = !managementMode.value
+  selectedUuids.value = new Set()
+}
+
+const toggleSelect = (uuid: string) => {
+  const next = new Set(selectedUuids.value)
+  if (next.has(uuid)) next.delete(uuid)
+  else next.add(uuid)
+  selectedUuids.value = next
+}
+
+const toggleSelectAllFiltered = () => {
+  if (allFilteredSelected.value) {
+    const next = new Set(selectedUuids.value)
+    for (const bookmark of filteredBookmarks.value) {
+      next.delete(bookmark.uuid)
+    }
+    selectedUuids.value = next
+    return
+  }
+  const next = new Set(selectedUuids.value)
+  for (const bookmark of filteredBookmarks.value) {
+    next.add(bookmark.uuid)
+  }
+  selectedUuids.value = next
+}
 
 const loadBookmarks = async () => {
   loading.value = true
   try {
     bookmarks.value = await fetchBookmarks()
+    const valid = new Set(bookmarks.value.map((item) => item.uuid))
+    selectedUuids.value = new Set(Array.from(selectedUuids.value).filter((uuid) => valid.has(uuid)))
+    if (
+      selectedBookFilter.value !== 'all' &&
+      !bookmarks.value.some((item) => bookKeyOf(item) === selectedBookFilter.value)
+    ) {
+      selectedBookFilter.value = 'all'
+    }
   } finally {
     loading.value = false
   }
+}
+
+const handleRowClick = (bookmark: BookmarkRecord) => {
+  if (managementMode.value) {
+    toggleSelect(bookmark.uuid)
+    return
+  }
+  openBookmark(bookmark)
 }
 
 const openBookmark = (bookmark: BookmarkRecord) => {
@@ -48,6 +138,26 @@ const openBookmark = (bookmark: BookmarkRecord) => {
 const removeBookmark = async (bookmark: BookmarkRecord) => {
   await deleteBookmark(bookmark.uuid)
   await loadBookmarks()
+  notifySuccess('已删除书签')
+}
+
+const batchDeleteSelected = async () => {
+  const targets = Array.from(selectedUuids.value)
+  if (targets.length === 0) return
+  const confirmed = await confirmDialog({
+    title: '删除选中的书签',
+    message: `确定删除已选中的 ${targets.length} 条书签吗？删除后无法恢复。`,
+    confirmText: '删除',
+    tone: 'danger',
+  })
+  if (!confirmed) return
+  for (const uuid of targets) {
+    await deleteBookmark(uuid)
+  }
+  selectedUuids.value = new Set()
+  managementMode.value = false
+  await loadBookmarks()
+  notifySuccess(`已删除 ${targets.length} 条书签`)
 }
 
 const formatTime = (time: number) => new Date(time).toLocaleString()
@@ -59,20 +169,79 @@ onMounted(() => {
 
 <template>
   <div class="pt-6 pb-20">
-    <div class="flex items-center justify-between gap-4 mb-8">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
       <div>
         <h2 class="app-title text-[22px] font-semibold">书签</h2>
-        <p class="app-muted text-[13px] mt-1">共 {{ filteredBookmarks.length }} 条阅读位置</p>
+        <p class="app-muted text-[13px] mt-1">
+          共 {{ filteredBookmarks.length }} 条阅读位置
+          <template v-if="selectedBookFilter !== 'all'">（已筛选）</template>
+        </p>
       </div>
 
-      <div class="relative w-full max-w-[24rem]">
-        <span class="absolute left-3 top-1/2 -translate-y-1/2 opacity-50">🔍</span>
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="搜索书名、章节或摘要..."
-          class="app-input w-full pl-10 pr-4 py-2 text-sm"
-        />
+      <div class="flex flex-wrap items-center gap-2.5 flex-1 justify-end min-w-0">
+        <div v-if="bookFilterOptions.length > 0" class="relative shrink-0">
+          <select
+            v-model="selectedBookFilter"
+            class="app-select pl-3 pr-7 py-2 text-[13px] max-w-[14rem]"
+            aria-label="按书籍筛选书签"
+          >
+            <option value="all">全部书籍 ({{ bookmarks.length }})</option>
+            <option v-for="option in bookFilterOptions" :key="option.key" :value="option.key">
+              {{ option.label }} ({{ option.count }})
+            </option>
+          </select>
+        </div>
+
+        <div class="relative w-full max-w-[18rem] min-w-[11rem]">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none flex items-center">
+            <AppIcon v-if="isModern" name="search" :size="15" />
+            <template v-else>🔍</template>
+          </span>
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="搜索书名、章节或摘要..."
+            class="app-input w-full pl-9 pr-4 py-2 text-[13px]"
+          />
+        </div>
+
+        <button
+          v-if="bookmarks.length > 0"
+          type="button"
+          class="app-button px-3.5 py-2 text-[13px] inline-flex items-center gap-1.5"
+          :class="{ 'app-button-primary': managementMode }"
+          @click="toggleManagementMode"
+        >
+          <AppIcon v-if="isModern" :name="managementMode ? 'x' : 'sliders'" :size="14" />
+          <span>{{ managementMode ? '退出管理' : '批量管理' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="managementMode && filteredBookmarks.length > 0"
+      class="app-card px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3"
+    >
+      <div class="flex items-center gap-3 text-[13px]">
+        <button
+          type="button"
+          class="app-button px-3 py-1.5 text-[12px]"
+          @click="toggleSelectAllFiltered"
+        >
+          {{ allFilteredSelected ? '取消全选' : '全选当前列表' }}
+        </button>
+        <span class="app-muted">已选 {{ selectedCount }} 项</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="app-button px-3.5 py-1.5 text-[12px] text-[var(--app-danger)] disabled:opacity-40 inline-flex items-center gap-1.5"
+          :disabled="selectedCount === 0"
+          @click="batchDeleteSelected"
+        >
+          <AppIcon v-if="isModern" name="trash" :size="14" />
+          <span>删除选中</span>
+        </button>
       </div>
     </div>
 
@@ -82,19 +251,42 @@ onMounted(() => {
     </div>
 
     <div v-else-if="filteredBookmarks.length === 0" class="app-card text-center py-24">
-      <div class="text-5xl mb-5 opacity-60">🔖</div>
-      <div class="app-title text-[18px] font-semibold">还没有书签</div>
-      <p class="app-muted text-[13px] mt-2">在阅读器顶部菜单中可以保存当前位置。</p>
+      <div class="mb-5 opacity-60 flex justify-center">
+        <AppIcon v-if="isModern" name="bookmarks" :size="44" :stroke-width="1.5" />
+        <span v-else class="text-5xl">🔖</span>
+      </div>
+      <div class="app-title text-[18px] font-semibold">
+        {{ bookmarks.length === 0 ? '还没有书签' : '没有匹配的书签' }}
+      </div>
+      <p class="app-muted text-[13px] mt-2">
+        {{ bookmarks.length === 0 ? '在阅读器顶部菜单中可以保存当前位置。' : '试试调整筛选书籍或清空搜索关键词。' }}
+      </p>
     </div>
 
     <div v-else class="app-card app-divide-y overflow-hidden">
-      <button
+      <div
         v-for="bookmark in filteredBookmarks"
         :key="bookmark.uuid"
-        class="app-row w-full px-5 py-4 text-left flex items-center gap-4"
-        :class="{ 'opacity-60 cursor-not-allowed': !bookmark.bookId }"
-        @click="openBookmark(bookmark)"
+        role="button"
+        tabindex="0"
+        class="app-row w-full px-5 py-4 text-left flex items-center gap-4 cursor-pointer"
+        :class="{
+          'opacity-60 cursor-not-allowed': !managementMode && !bookmark.bookId,
+          'bg-[var(--app-accent-soft)]': managementMode && selectedUuids.has(bookmark.uuid)
+        }"
+        @click="handleRowClick(bookmark)"
+        @keydown.enter.prevent="handleRowClick(bookmark)"
       >
+        <div
+          v-if="managementMode"
+          class="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors"
+          :class="selectedUuids.has(bookmark.uuid)
+            ? 'bg-[var(--app-accent)] border-[var(--app-accent)] text-[var(--app-text-on-primary)]'
+            : 'border-[var(--app-border-strong)] bg-transparent'"
+        >
+          <AppIcon v-if="selectedUuids.has(bookmark.uuid)" name="check" :size="13" :stroke-width="2.5" />
+        </div>
+
         <BookCover
           class="w-12 h-16 rounded-[var(--app-radius-input)] shrink-0 border border-[var(--app-border)]"
           :cover-path="bookmark.coverPath"
@@ -117,13 +309,16 @@ onMounted(() => {
           <div v-if="!bookmark.bookId" class="text-[11px] text-[var(--app-warning)] mt-2">未绑定本地书籍</div>
         </div>
         <button
-          class="app-icon-button p-2 shrink-0"
+          v-if="!managementMode"
+          type="button"
+          class="app-icon-button p-2 shrink-0 text-[var(--app-text-muted)] hover:text-[var(--app-danger)]"
           title="删除书签"
           @click.stop="removeBookmark(bookmark)"
         >
-          🗑️
+          <AppIcon v-if="isModern" name="trash" :size="16" />
+          <template v-else>🗑️</template>
         </button>
-      </button>
+      </div>
     </div>
   </div>
 </template>
