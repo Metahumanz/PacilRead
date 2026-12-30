@@ -8,7 +8,19 @@ export type ReplacementRule = Rule
 export type BatchClassificationOperation =
   | { type: 'addTags' | 'removeTags'; tags: string[] }
   | { type: 'setSeries'; series: string }
+  | { type: 'clearSpecificSeries'; seriesList: string[] }
   | { type: 'setReadingStatus'; status: ReadingStatus }
+
+export interface ScannedFolderBook {
+  filePath: string
+  fileName: string
+  relativePath: string
+  relativeDirectory: string
+  format: 'txt' | 'epub' | 'pdf'
+  fileSize: number
+  folderTags: string[]
+  duplicateMatch?: 'exact_content' | 'same_title_author' | null
+}
 
 export interface BookSearchResult {
   chapterIndex: number

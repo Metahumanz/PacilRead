@@ -17,9 +17,10 @@ import {
   normalizeIpcHeaders,
   normalizeOptionalIpcBody,
   normalizeWebdavMethod,
+  rememberUserSelectedDirectory,
   rememberUserSelectedPath,
 } from './ipcGuards'
-import { getCurrentDisplayRefreshRate, getMainWindow } from './appWindow'
+import { getCurrentDisplayRefreshRate, getMainWindow, setNativeThemeSource } from './appWindow'
 import { isPortableBuild } from './runtime'
 import {
   batchClassifyBooksJson,
@@ -38,9 +39,10 @@ import {
   getBookshelfBooksJson,
   getStorageSizeInfo,
   hasBookChapterTextFiles,
-  importBookJson,
   isBookSearchIndexReady,
+  importBookJson,
   readJsonEntity,
+  scanBookFolderJson,
   searchBookJson,
   updateBookJson,
   writeJsonEntity,
@@ -88,6 +90,15 @@ export function registerIpcHandlers(): void {
       rememberUserSelectedPath(filePath)
     }
     return filePath
+  })
+
+  ipcMain.handle('dialog:openFolder', async () => {
+    const r = await dialog.showOpenDialog(getMainWindow()!, { properties: ['openDirectory'] })
+    const folderPath = r.canceled ? null : r.filePaths[0]
+    if (folderPath) {
+      rememberUserSelectedDirectory(folderPath)
+    }
+    return folderPath
   })
   
   ipcMain.handle('dialog:openImage', async () => {
@@ -179,6 +190,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('win:close', () => getMainWindow()?.close())
   ipcMain.handle('win:getIsMaximized', () => getMainWindow()?.isMaximized() || false)
   ipcMain.handle('win:getDisplayRefreshRate', () => getCurrentDisplayRefreshRate())
+  ipcMain.handle('win:setNativeTheme', (_, mode: unknown) => setNativeThemeSource(mode))
   
   ipcMain.handle('font:getSystemFonts', async () => {
     if (process.platform !== 'win32') return []
@@ -234,7 +246,12 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('app:getPath', async (_, name: any) => app.getPath(assertAllowedAppPathName(name)))
   ipcMain.handle('app:quit', async () => app.quit())
   
-  ipcMain.handle('library:importBook', async (_, filePath: string, allowDuplicate?: boolean) => importBookJson(filePath, allowDuplicate === true))
+  ipcMain.handle('library:importBook', async (_, filePath: string, allowDuplicate?: boolean, initialTags?: string[]) => (
+    importBookJson(filePath, allowDuplicate === true, Array.isArray(initialTags) ? initialTags : [])
+  ))
+  ipcMain.handle('library:scanBookFolder', async (_, folderPath: string, maxFiles?: number) => (
+    scanBookFolderJson(folderPath, maxFiles)
+  ))
   ipcMain.handle('library:deleteBook', async (_, bookId: number) => deleteBookJson(bookId))
   ipcMain.handle('library:deleteBooks', async (_, bookIds: number[]) => deleteBooksJson(bookIds))
   ipcMain.handle('library:batchClassifyBooks', async (_, bookIds: number[], operation: BatchClassificationOperation) => batchClassifyBooksJson(bookIds, operation))

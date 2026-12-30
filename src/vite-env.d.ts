@@ -12,7 +12,8 @@ export interface ElectronAPI {
     writeEntity: (entityType: string, data: unknown) => Promise<void>
   }
   library: {
-    importBook: (filePath: string, allowDuplicate?: boolean) => Promise<ImportBookResult>
+    importBook: (filePath: string, allowDuplicate?: boolean, initialTags?: string[]) => Promise<ImportBookResult>
+    scanBookFolder: (folderPath: string, maxFiles?: number) => Promise<ScannedFolderBook[]>
     deleteBook: (bookId: number) => Promise<{ success: boolean }>
     deleteBooks: (bookIds: number[]) => Promise<{ deleted: number }>
     batchClassifyBooks: (bookIds: number[], operation: BatchClassificationOperation) => Promise<{ updated: number }>
@@ -36,6 +37,7 @@ export interface ElectronAPI {
   }
   dialog: {
     openFile: () => Promise<string | null>
+    openFolder: () => Promise<string | null>
     openImage: () => Promise<string | null>
     saveTextFile: (options: {
       defaultPath: string
@@ -61,6 +63,7 @@ export interface ElectronAPI {
     close: () => Promise<void>
     getIsMaximized: () => Promise<boolean>
     getDisplayRefreshRate: () => Promise<number>
+    setNativeTheme: (mode: 'system' | 'light' | 'dark') => Promise<void>
     onMaximized: (cb: (val: boolean) => void) => () => void
     onFullScreen: (cb: (val: boolean) => void) => () => void
     onDisplayRefreshRateChanged: (cb: (hz: number) => void) => () => void
@@ -81,6 +84,7 @@ export interface ElectronAPI {
     getPath: (name: string) => Promise<string>
     quit: () => Promise<void>
     copyCover: (sourcePath: string) => Promise<{ success: boolean; filename?: string; error?: string }>
+    onMenuAction: (cb: (action: string) => void) => () => void
   }
   webdav: {
     request: (opts: { url: string; method: string; headers?: Record<string, string>; body?: string }) => Promise<{ status?: number; data?: string; error?: string }>
@@ -131,7 +135,19 @@ export type ImportBookResult =
 export type BatchClassificationOperation =
   | { type: 'addTags' | 'removeTags'; tags: string[] }
   | { type: 'setSeries'; series: string }
+  | { type: 'clearSpecificSeries'; seriesList: string[] }
   | { type: 'setReadingStatus'; status: 'unread' | 'reading' | 'finished' }
+
+export interface ScannedFolderBook {
+  filePath: string
+  fileName: string
+  relativePath: string
+  relativeDirectory: string
+  format: 'txt' | 'epub' | 'pdf'
+  fileSize: number
+  folderTags: string[]
+  duplicateMatch?: 'exact_content' | 'same_title_author' | null
+}
 
 export interface BookSearchResult {
   chapterIndex: number

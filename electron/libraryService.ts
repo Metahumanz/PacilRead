@@ -1,21 +1,24 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { dirname, extname, isAbsolute, join } from 'path'
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
+import { copyFileSync, createReadStream, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 import { createHash } from 'crypto'
 import { createGunzip, gunzipSync, gzipSync } from 'zlib'
 import AdmZip from 'adm-zip'
 import { is } from '@electron-toolkit/utils'
 import { parseEpub, parsePdf, parseTxt, type Chapter } from './parsers'
 import { PersistentBookSearchIndex, type SearchIndexChapter, type SearchIndexRule } from './searchIndex'
-import { normalizeBookMetadata, normalizeBookPatch } from '../src/utils/bookMetadata'
+import { normalizeBookMetadata, normalizeBookPatch, normalizeTags } from '../src/utils/bookMetadata'
 import {
   addBookTags,
+  clearSpecificSeriesFromValue,
   detectDuplicates,
+  extractFolderTags,
   removeBookTags,
   sanitizeExportFileName,
   uniqueExportFileName,
   type DuplicateMatchType,
 } from '../src/utils/bookshelfManagement'
+import type { ScannedFolderBook } from '../src/types/entities'
 import { buildRemoteProgressExcerpt } from '../src/utils/remoteProgress'
 import {
   collectFileGzipBookIds,
@@ -23,7 +26,14 @@ import {
   isChapterTextZipEntryCountValid,
   isFileGzipChapter,
 } from '../src/utils/chapterTextSync'
-import { ALLOWED_BOOK_EXTENSIONS, assertAllowedLocalReadPath, assertFileExtension, assertNonEmptyString } from './ipcGuards'
+import {
+  ALLOWED_BOOK_EXTENSIONS,
+  assertAllowedLocalReadDirectory,
+  assertAllowedLocalReadPath,
+  assertFileExtension,
+  assertNonEmptyString,
+  rememberUserSelectedPath,
+} from './ipcGuards'
 
 const CHAPTER_TEXT_DIR = 'chapter_text'
 const DATA_DIR = join(app.getPath('userData'), 'data')
@@ -641,7 +651,11 @@ function backfillBookContentHashes(books: any[]): boolean {
   return changed
 }
 
-async function importBookJson(filePath: string, allowDuplicate = false): Promise<ImportBookResult> {
+async function importBookJson(
+  filePath: string,
+  allowDuplicate = false,
+  initialTags: string[] = [],
+): Promise<ImportBookResult> {
   let bookId = 0
   let copiedSourceFile: string | null = null
   try {
@@ -721,7 +735,7 @@ async function importBookJson(filePath: string, allowDuplicate = false): Promise
       author,
       bookType: detectBookType(filePath),
       readingStatsKey,
-      tags: [],
+      tags: normalizeTags(initialTags),
       series: '',
       readingStatus: 'unread',
       progressIndex: 0,
@@ -951,6 +965,7 @@ function updateBookJson(bookId: number, fields: Record<string, unknown>) {
 type BatchClassificationOperation =
   | { type: 'addTags' | 'removeTags'; tags: string[] }
   | { type: 'setSeries'; series: string }
+  | { type: 'clearSpecificSeries'; seriesList: string[] }
   | { type: 'setReadingStatus'; status: 'unread' | 'reading' | 'finished' }
 
 function batchClassifyBooksJson(bookIds: number[], operation: BatchClassificationOperation): { updated: number } {
@@ -963,12 +978,94 @@ function batchClassifyBooksJson(bookIds: number[], operation: BatchClassificatio
     if (operation.type === 'addTags') value.tags = addBookTags(value.tags, operation.tags)
     else if (operation.type === 'removeTags') value.tags = removeBookTags(value.tags, operation.tags)
     else if (operation.type === 'setSeries') value.series = String(operation.series || '').trim()
-    else if (operation.type === 'setReadingStatus') value.readingStatus = operation.status
+    else if (operation.type === 'clearSpecificSeries') {
+      if (!clearSpecificSeriesFromValue(value.series, operation.seriesList || [])) {
+        return book
+      }
+      value.series = ''
+      delete value.seriesIndex
+    } else if (operation.type === 'setReadingStatus') value.readingStatus = operation.status
     updated++
     return normalizeBookMetadata(value)
   })
   if (updated > 0) writeJsonEntity('books', next)
   return { updated }
+}
+
+function scanBookFolderJson(folderPath: string, maxFiles = 500): ScannedFolderBook[] {
+  const safeRoot = assertAllowedLocalReadDirectory(folderPath)
+  const rootStats = lstatSync(safeRoot)
+  if (!rootStats.isDirectory() || rootStats.isSymbolicLink()) {
+    throw new Error('所选项目不是有效的文件夹')
+  }
+
+  const limit = Math.min(Math.max(1, Math.floor(Number(maxFiles) || 500)), 500)
+  const existingBooks = readJsonEntity('books', []) as any[]
+  if (backfillBookContentHashes(existingBooks)) writeJsonEntity('books', existingBooks)
+  const existingCandidates = existingBooks.map(book => ({
+    key: `existing-${book.id}`,
+    title: book.title,
+    author: book.author,
+    contentSha256: book.contentSha256,
+  }))
+
+  const collected: ScannedFolderBook[] = []
+
+  const walk = (currentDir: string, relativeSegments: string[]) => {
+    if (collected.length >= limit) return
+    const entries = readdirSync(currentDir, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+    for (const entry of entries) {
+      if (collected.length >= limit) break
+      if (!entry.name || entry.name.startsWith('.')) continue
+      const fullPath = join(currentDir, entry.name)
+      let stats
+      try {
+        stats = lstatSync(fullPath)
+      } catch {
+        continue
+      }
+      if (stats.isSymbolicLink()) continue
+
+      if (stats.isDirectory()) {
+        walk(fullPath, [...relativeSegments, entry.name])
+        continue
+      }
+      if (!stats.isFile()) continue
+
+      const ext = extname(entry.name).toLocaleLowerCase()
+      if (!ALLOWED_BOOK_EXTENSIONS.has(ext)) continue
+
+      rememberUserSelectedPath(fullPath)
+      const parsed = parseBookNameAndAuthor(entry.name)
+      const title = parsed.title || entry.name.replace(/\.[^/.]+$/, '')
+      const contentSha256 = sha256File(fullPath)
+      const duplicateMatch = detectDuplicates(existingCandidates, [{
+        key: fullPath,
+        title,
+        author: parsed.author,
+        contentSha256,
+      }]).get(fullPath) || null
+
+      const relativePath = [...relativeSegments, entry.name].join('/')
+      const relativeDirectory = relativeSegments.join('/')
+      const folderTags = extractFolderTags(relativeSegments)
+
+      collected.push({
+        filePath: fullPath,
+        fileName: entry.name,
+        relativePath,
+        relativeDirectory,
+        format: ext.slice(1) as 'txt' | 'epub' | 'pdf',
+        fileSize: stats.size,
+        folderTags,
+        duplicateMatch,
+      })
+    }
+  }
+
+  walk(safeRoot, [])
+  return collected.sort((a, b) => a.relativePath.localeCompare(b.relativePath, 'zh-CN'))
 }
 
 function deleteBooksJson(bookIds: number[]): { deleted: number } {
@@ -1120,6 +1217,7 @@ export {
   initializeJsonStore,
   isBookSearchIndexReady,
   readJsonEntity,
+  scanBookFolderJson,
   searchBookJson,
   updateBookJson,
   writeJsonEntity,

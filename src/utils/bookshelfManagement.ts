@@ -1,5 +1,17 @@
 import { normalizeTags, type ReadingStatus } from './bookMetadata'
 
+export type BookshelfTagMatchMode = 'all' | 'any'
+
+export interface BookshelfTagCount {
+  tag: string
+  count: number
+}
+
+export interface BookshelfSeriesCount {
+  series: string
+  count: number
+}
+
 export interface BookshelfFilterBook {
   title?: string | null
   author?: string | null
@@ -11,6 +23,8 @@ export interface BookshelfFilterBook {
 export interface BookshelfFilters {
   query?: string
   tag?: string
+  tags?: string[]
+  tagMatchMode?: BookshelfTagMatchMode
   series?: string
   status?: string
 }
@@ -28,13 +42,85 @@ const normalizeSearch = (value: unknown) => String(value || '').trim().toLocaleL
 
 export function matchesBookshelfFilters(book: BookshelfFilterBook, filters: BookshelfFilters): boolean {
   const query = normalizeSearch(filters.query)
+  const bookTags = normalizeTags(book.tags)
   const queryMatches = !query
     || normalizeSearch(book.title).includes(query)
     || normalizeSearch(book.author).includes(query)
-  const tagMatches = !filters.tag || Boolean(book.tags?.includes(filters.tag))
+    || bookTags.some(tag => normalizeSearch(tag).includes(query))
+
+  const selectedTags = filters.tags && filters.tags.length > 0
+    ? normalizeTags(filters.tags)
+    : (filters.tag ? normalizeTags([filters.tag]) : [])
+
+  let tagMatches = true
+  if (selectedTags.length > 0) {
+    const tagSet = new Set(bookTags)
+    tagMatches = filters.tagMatchMode === 'any'
+      ? selectedTags.some(tag => tagSet.has(tag))
+      : selectedTags.every(tag => tagSet.has(tag))
+  }
+
   const seriesMatches = !filters.series || String(book.series || '') === filters.series
   const statusMatches = !filters.status || String(book.readingStatus || '') === filters.status
   return queryMatches && tagMatches && seriesMatches && statusMatches
+}
+
+export function collectTagCounts(books: BookshelfFilterBook[]): BookshelfTagCount[] {
+  const counts = new Map<string, number>()
+  for (const book of books) {
+    for (const tag of new Set(normalizeTags(book.tags))) {
+      counts.set(tag, (counts.get(tag) || 0) + 1)
+    }
+  }
+  return Array.from(counts.entries())
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => (b.count - a.count) || a.tag.localeCompare(b.tag, 'zh-CN'))
+}
+
+export function collectSeriesCounts(books: BookshelfFilterBook[]): BookshelfSeriesCount[] {
+  const counts = new Map<string, number>()
+  for (const book of books) {
+    const series = String(book.series || '').trim()
+    if (!series) continue
+    counts.set(series, (counts.get(series) || 0) + 1)
+  }
+  return Array.from(counts.entries())
+    .map(([series, count]) => ({ series, count }))
+    .sort((a, b) => (b.count - a.count) || a.series.localeCompare(b.series, 'zh-CN'))
+}
+
+export function extractFolderTags(relativePathSegments: string[], maxLength = 24): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  const safeMax = Math.max(1, Math.floor(maxLength))
+  for (const rawSegment of relativePathSegments) {
+    const trimmed = String(rawSegment || '').trim()
+    if (!trimmed || trimmed.startsWith('.')) continue
+    const collapsed = trimmed.replace(/\s+/g, ' ').trim()
+    if (!collapsed || collapsed.startsWith('.')) continue
+    const clipped = collapsed.slice(0, safeMax).trim()
+    if (!clipped || seen.has(clipped)) continue
+    seen.add(clipped)
+    result.push(clipped)
+  }
+  return result
+}
+
+export function toggleTagInCommaString(raw: string, tag: string): string {
+  const cleanedTag = String(tag || '').trim()
+  if (!cleanedTag) return raw
+  const tags = normalizeTags(raw)
+  const index = tags.indexOf(cleanedTag)
+  if (index >= 0) tags.splice(index, 1)
+  else tags.push(cleanedTag)
+  return normalizeTags(tags).join(', ')
+}
+
+export function clearSpecificSeriesFromValue(currentSeries: unknown, targets: string[]): boolean {
+  const normalizedCurrent = String(currentSeries || '').trim()
+  if (!normalizedCurrent) return false
+  const targetSet = new Set(targets.map(item => String(item || '').trim()).filter(Boolean))
+  return targetSet.has(normalizedCurrent)
 }
 
 export function addBookTags(current: unknown, additions: unknown): string[] {
