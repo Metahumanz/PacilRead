@@ -432,9 +432,10 @@ watch([readingTimeTrackingEnabled, readingTimeStatsHidden], () => {
 })
 
 watch(
-  () => currentView.value === 'reader',
-  (inReader) => {
-    window.electronAPI?.win?.setNativeGlassVisible?.(!inReader)?.catch(() => {})
+  [() => currentView.value === 'reader', appUiMode, useBottomNav],
+  ([inReader, uiMode, bottomNav]) => {
+    const showGlass = !inReader && uiMode === 'modern' && !bottomNav
+    window.electronAPI?.win?.setNativeGlassVisible?.(showGlass)?.catch(() => {})
   },
   { immediate: true },
 )

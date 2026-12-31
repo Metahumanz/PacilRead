@@ -21,7 +21,7 @@ import {
   rememberUserSelectedPath,
 } from './ipcGuards'
 import { getCurrentDisplayRefreshRate, getMainWindow, setNativeThemeSource, setWinBackgroundMaterial } from './appWindow'
-import { getPlatformGlassInfo, setNativeLiquidGlassVisible } from './macosGlass'
+import { getPlatformGlassInfo, setNativeLiquidGlassFrame, setNativeLiquidGlassVisible } from './macosGlass'
 import { isPortableBuild } from './runtime'
 import {
   backupIdentityMigration,
@@ -198,6 +198,19 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('win:setNativeGlassVisible', (_, visible: unknown) => (
     setNativeLiquidGlassVisible(getMainWindow(), Boolean(visible))
   ))
+  ipcMain.handle('win:setNativeGlassFrame', (_, rect: unknown) => {
+    if (!rect || typeof rect !== 'object') {
+      return setNativeLiquidGlassFrame(getMainWindow(), null)
+    }
+    const r = rect as Record<string, unknown>
+    return setNativeLiquidGlassFrame(getMainWindow(), {
+      x: Number(r.x) || 0,
+      y: Number(r.y) || 0,
+      width: Number(r.width) || 0,
+      height: Number(r.height) || 0,
+      cornerRadius: typeof r.cornerRadius === 'number' ? r.cornerRadius : 16,
+    })
+  })
   
   ipcMain.handle('font:getSystemFonts', async () => {
     if (process.platform !== 'win32') return []

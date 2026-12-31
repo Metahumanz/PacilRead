@@ -165,8 +165,7 @@ void ConfigureGlassViewProperties(
   if ([glassView respondsToSelector:setCornerRadiusSel]) {
     ((void (*)(id, SEL, CGFloat))objc_msgSend)(
         glassView, setCornerRadiusSel, static_cast<CGFloat>(cornerRadius));
-  }
-  if (cornerRadius > 0.0) {
+  } else if (cornerRadius > 0.0) {
     glassView.wantsLayer = YES;
     glassView.layer.cornerRadius = static_cast<CGFloat>(cornerRadius);
     glassView.layer.masksToBounds = YES;
@@ -284,6 +283,11 @@ napi_value ApplyToWindow(napi_env env, napi_callback_info info) {
   long long variant = -1;
   long long scrim = -1;
   long long subdued = -1;
+  bool hasTint = false;
+  double tintR = 0.0;
+  double tintG = 0.0;
+  double tintB = 0.0;
+  double tintA = 0.0;
   if (argc >= 2 && argv[1] != nullptr) {
     dark = ReadBoolOption(env, argv[1], "dark", false);
     cornerRadius = ReadDoubleOption(env, argv[1], "cornerRadius", 0.0);
@@ -291,6 +295,11 @@ napi_value ApplyToWindow(napi_env env, napi_callback_info info) {
     variant = ReadInt64Option(env, argv[1], "variant", -1);
     scrim = ReadInt64Option(env, argv[1], "scrim", -1);
     subdued = ReadInt64Option(env, argv[1], "subdued", -1);
+    hasTint = ReadBoolOption(env, argv[1], "hasTint", false);
+    tintR = ReadDoubleOption(env, argv[1], "tintR", 0.0);
+    tintG = ReadDoubleOption(env, argv[1], "tintG", 0.0);
+    tintB = ReadDoubleOption(env, argv[1], "tintB", 0.0);
+    tintA = ReadDoubleOption(env, argv[1], "tintA", 0.0);
   }
   NSInteger styleValue = (styleStr == "clear") ? 1 : 0;
 
@@ -307,22 +316,27 @@ napi_value ApplyToWindow(napi_env env, napi_callback_info info) {
     @autoreleasepool {
       if (contentView == nil) return;
 
+      NSRect bounds = [contentView bounds];
+      CGFloat initWidth = std::max(0.0, std::min(232.0, static_cast<double>(bounds.size.width)));
+      NSRect initialFrame = NSMakeRect(0.0, 0.0, initWidth, bounds.size.height);
+
       NSView *glassView = FindExistingGlassView(contentView);
       if (glassView == nil) {
-        id instance = [[glassClass alloc] initWithFrame:[contentView bounds]];
+        id instance = [[glassClass alloc] initWithFrame:initialFrame];
         if (![instance isKindOfClass:[NSView class]]) return;
         glassView = (NSView *)instance;
         [glassView setIdentifier:kGlassViewIdentifier];
-        [glassView setAutoresizingMask:(NSViewWidthSizable | NSViewHeightSizable)];
+        [glassView setAutoresizingMask:NSViewHeightSizable];
         [contentView addSubview:glassView positioned:NSWindowBelow relativeTo:nil];
       } else {
-        [glassView setFrame:[contentView bounds]];
+        [glassView setFrame:initialFrame];
+        [glassView setAutoresizingMask:NSViewHeightSizable];
         [glassView removeFromSuperview];
         [contentView addSubview:glassView positioned:NSWindowBelow relativeTo:nil];
       }
 
       ConfigureGlassViewProperties(
-          glassView, styleValue, cornerRadius, variant, scrim, subdued, false, 0, 0, 0, 0);
+          glassView, styleValue, cornerRadius, variant, scrim, subdued, hasTint, tintR, tintG, tintB, tintA);
       ApplyAppearanceToGlassView(glassView, dark);
       [contentView setNeedsDisplay:YES];
       applied = true;
@@ -347,7 +361,30 @@ napi_value UpdateAppearance(napi_env env, napi_callback_info info) {
   }
 
   bool dark = false;
-  if (napi_get_value_bool(env, argv[1], &dark) != napi_ok) {
+  bool updateTint = false;
+  bool hasTint = false;
+  double tintR = 0.0;
+  double tintG = 0.0;
+  double tintB = 0.0;
+  double tintA = 0.0;
+
+  napi_valuetype argType = napi_undefined;
+  if (napi_typeof(env, argv[1], &argType) != napi_ok) {
+    return falseVal;
+  }
+  if (argType == napi_boolean) {
+    if (napi_get_value_bool(env, argv[1], &dark) != napi_ok) {
+      return falseVal;
+    }
+  } else if (argType == napi_object) {
+    dark = ReadBoolOption(env, argv[1], "dark", false);
+    updateTint = true;
+    hasTint = ReadBoolOption(env, argv[1], "hasTint", false);
+    tintR = ReadDoubleOption(env, argv[1], "tintR", 0.0);
+    tintG = ReadDoubleOption(env, argv[1], "tintG", 0.0);
+    tintB = ReadDoubleOption(env, argv[1], "tintB", 0.0);
+    tintA = ReadDoubleOption(env, argv[1], "tintA", 0.0);
+  } else {
     return falseVal;
   }
 
@@ -363,6 +400,16 @@ napi_value UpdateAppearance(napi_env env, napi_callback_info info) {
       NSView *glassView = FindExistingGlassView(contentView);
       if (glassView != nil) {
         ApplyAppearanceToGlassView(glassView, dark);
+        if (updateTint) {
+          SEL setTintColorSel = NSSelectorFromString(@"setTintColor:");
+          if ([glassView respondsToSelector:setTintColorSel]) {
+            NSColor *tintColor = hasTint
+                ? [NSColor colorWithSRGBRed:tintR green:tintG blue:tintB alpha:tintA]
+                : nil;
+            ((void (*)(id, SEL, id))objc_msgSend)(glassView, setTintColorSel, tintColor);
+          }
+        }
+        [contentView setNeedsDisplay:YES];
         updated = true;
       }
     }
@@ -415,6 +462,98 @@ napi_value SetGlassVisible(napi_env env, napi_callback_info info) {
   return result;
 }
 
+napi_value SetGlassFrame(napi_env env, napi_callback_info info) {
+  size_t argc = 2;
+  napi_value argv[2] = {nullptr, nullptr};
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+
+  napi_value falseVal;
+  napi_get_boolean(env, false, &falseVal);
+
+  if (GetGlassEffectViewClass() == nil || argc < 2) {
+    return falseVal;
+  }
+
+  __block NSWindow *window = nil;
+  __block NSView *contentView = nil;
+  if (!ExtractWindowAndContentView(env, argv[0], &window, &contentView)) {
+    return falseVal;
+  }
+
+  napi_valuetype rectType = napi_undefined;
+  if (napi_typeof(env, argv[1], &rectType) != napi_ok) {
+    return falseVal;
+  }
+
+  bool hideGlass = (rectType == napi_null || rectType == napi_undefined);
+  double x = 0.0;
+  double y = 0.0;
+  double width = 0.0;
+  double height = 0.0;
+  double cornerRadius = -1.0;
+
+  if (!hideGlass) {
+    if (rectType != napi_object) {
+      return falseVal;
+    }
+    x = std::max(0.0, ReadDoubleOption(env, argv[1], "x", 0.0));
+    y = std::max(0.0, ReadDoubleOption(env, argv[1], "y", 0.0));
+    width = std::max(0.0, ReadDoubleOption(env, argv[1], "width", 0.0));
+    height = std::max(0.0, ReadDoubleOption(env, argv[1], "height", 0.0));
+    cornerRadius = ReadDoubleOption(env, argv[1], "cornerRadius", -1.0);
+    if (width < 1.0 || height < 1.0) {
+      hideGlass = true;
+    }
+  }
+
+  __block bool updated = false;
+  RunOnMainSync(^{
+    @autoreleasepool {
+      NSView *glassView = FindExistingGlassView(contentView);
+      if (glassView == nil) return;
+
+      if (hideGlass) {
+        [glassView setHidden:YES];
+        updated = true;
+        return;
+      }
+
+      NSRect bounds = [contentView bounds];
+      CGFloat flippedY = [contentView isFlipped]
+          ? static_cast<CGFloat>(y)
+          : (bounds.size.height - static_cast<CGFloat>(y) - static_cast<CGFloat>(height));
+      NSRect targetFrame = NSMakeRect(
+          static_cast<CGFloat>(x),
+          flippedY,
+          static_cast<CGFloat>(width),
+          static_cast<CGFloat>(height));
+
+      [glassView setAutoresizingMask:NSViewHeightSizable];
+      [glassView setFrame:targetFrame];
+      [glassView setHidden:NO];
+
+      if (cornerRadius >= 0.0) {
+        SEL setCornerRadiusSel = NSSelectorFromString(@"setCornerRadius:");
+        if ([glassView respondsToSelector:setCornerRadiusSel]) {
+          ((void (*)(id, SEL, CGFloat))objc_msgSend)(
+              glassView, setCornerRadiusSel, static_cast<CGFloat>(cornerRadius));
+        } else {
+          glassView.wantsLayer = YES;
+          glassView.layer.cornerRadius = static_cast<CGFloat>(cornerRadius);
+          glassView.layer.masksToBounds = YES;
+        }
+      }
+
+      [contentView setNeedsDisplay:YES];
+      updated = true;
+    }
+  });
+
+  napi_value result;
+  napi_get_boolean(env, updated, &result);
+  return result;
+}
+
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor props[] = {
       {"isSupported", nullptr, IsSupported, nullptr, nullptr, nullptr, napi_default, nullptr},
@@ -422,6 +561,7 @@ napi_value Init(napi_env env, napi_value exports) {
       {"applyToWindow", nullptr, ApplyToWindow, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"updateAppearance", nullptr, UpdateAppearance, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"setGlassVisible", nullptr, SetGlassVisible, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"setGlassFrame", nullptr, SetGlassFrame, nullptr, nullptr, nullptr, napi_default, nullptr},
   };
   napi_define_properties(env, exports, sizeof(props) / sizeof(props[0]), props);
   return exports;

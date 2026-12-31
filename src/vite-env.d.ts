@@ -72,6 +72,7 @@ export interface ElectronAPI {
       nativeLiquidGlassActive: boolean
     }>
     setNativeGlassVisible: (visible: boolean) => Promise<boolean>
+    setNativeGlassFrame: (rect: { x: number; y: number; width: number; height: number; cornerRadius?: number } | null) => Promise<boolean>
     onMaximized: (cb: (val: boolean) => void) => () => void
     onFullScreen: (cb: (val: boolean) => void) => () => void
     onDisplayRefreshRateChanged: (cb: (hz: number) => void) => () => void

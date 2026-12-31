@@ -141,6 +141,19 @@ function readPersistedWinBackgroundMaterial(): WinBackgroundMaterial {
   return 'mica'
 }
 
+function readPersistedAppThemeMode(): 'system' | 'light' | 'dark' {
+  try {
+    const settingsPath = join(app.getPath('userData'), 'data', 'settings.json')
+    if (!existsSync(settingsPath)) return 'system'
+    const raw = JSON.parse(readFileSync(settingsPath, 'utf8'))
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const mode = (raw as Record<string, unknown>).app_theme_mode
+      if (mode === 'light' || mode === 'dark' || mode === 'system') return mode
+    }
+  } catch {}
+  return 'system'
+}
+
 export function setWinBackgroundMaterial(material: unknown): WinBackgroundMaterial {
   const normalized = normalizeWinBackgroundMaterial(material)
   if (process.platform === 'win32' && mainWindow && !mainWindow.isDestroyed()) {
@@ -296,6 +309,9 @@ export function createWindow(): void {
   const isMac = process.platform === 'darwin'
   const isWin = process.platform === 'win32'
   const isOffscreenQa = process.env.PACILREAD_QA_OFFSCREEN === '1'
+  if (isMac) {
+    setNativeThemeSource(readPersistedAppThemeMode())
+  }
   const wantsNativeGlass = isMac && !isOffscreenQa && isNativeLiquidGlassSupported()
 
   mainWindow = new BrowserWindow({

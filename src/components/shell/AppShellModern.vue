@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppIcon from '../common/AppIcon.vue'
 import type { HomeNavItem } from '../../types/shell'
 
-defineProps<{
+const props = defineProps<{
   isMacOS: boolean
   useBottomNav: boolean
   homeBottomNavStyle: string
@@ -14,17 +15,130 @@ defineProps<{
   onToggleMaximize: () => void
   onClose: () => void
 }>()
+
+const sidebarRef = ref<HTMLElement | null>(null)
+let sidebarObserver: ResizeObserver | null = null
+let transitionSyncFrame: number | null = null
+let lastSentFrameKey = ''
+
+const stopTransitionSync = () => {
+  if (transitionSyncFrame !== null) {
+    cancelAnimationFrame(transitionSyncFrame)
+    transitionSyncFrame = null
+  }
+}
+
+const syncSidebarGlassFrame = (force = false) => {
+  if (!props.isMacOS) return
+  if (props.useBottomNav || !sidebarRef.value) {
+    if (lastSentFrameKey !== 'null' || force) {
+      lastSentFrameKey = 'null'
+      void window.electronAPI?.win?.setNativeGlassFrame?.(null)?.catch(() => {})
+    }
+    return
+  }
+  const rect = sidebarRef.value.getBoundingClientRect()
+  if (rect.width < 1 || rect.height < 1) {
+    if (lastSentFrameKey !== 'null' || force) {
+      lastSentFrameKey = 'null'
+      void window.electronAPI?.win?.setNativeGlassFrame?.(null)?.catch(() => {})
+    }
+    return
+  }
+  const payload = {
+    x: Math.round(rect.left),
+    y: Math.round(rect.top),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+    cornerRadius: 0,
+  }
+  const key = `${payload.x}:${payload.y}:${payload.width}:${payload.height}:${payload.cornerRadius}`
+  if (!force && key === lastSentFrameKey) return
+  lastSentFrameKey = key
+  void window.electronAPI?.win?.setNativeGlassFrame?.(payload)?.catch(() => {})
+}
+
+const startTransitionSync = () => {
+  if (!props.isMacOS || props.useBottomNav) return
+  stopTransitionSync()
+  const startedAt = performance.now()
+  const tick = () => {
+    syncSidebarGlassFrame()
+    if (performance.now() - startedAt < 260) {
+      transitionSyncFrame = requestAnimationFrame(tick)
+    } else {
+      transitionSyncFrame = null
+      syncSidebarGlassFrame(true)
+    }
+  }
+  transitionSyncFrame = requestAnimationFrame(tick)
+}
+
+const handleWindowResize = () => {
+  syncSidebarGlassFrame()
+}
+
+const attachSidebarObserver = () => {
+  sidebarObserver?.disconnect()
+  sidebarObserver = null
+  if (!props.isMacOS || props.useBottomNav || !sidebarRef.value) return
+  if (typeof ResizeObserver !== 'undefined') {
+    sidebarObserver = new ResizeObserver(() => syncSidebarGlassFrame())
+    sidebarObserver.observe(sidebarRef.value)
+  }
+  syncSidebarGlassFrame(true)
+}
+
+watch(
+  () => [props.isMacOS, props.useBottomNav] as const,
+  async () => {
+    await nextTick()
+    if (!props.isMacOS || props.useBottomNav) {
+      sidebarObserver?.disconnect()
+      sidebarObserver = null
+      syncSidebarGlassFrame(true)
+    } else {
+      attachSidebarObserver()
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => props.effectiveSidebarCollapsed,
+  () => {
+    startTransitionSync()
+  },
+)
+
+onMounted(() => {
+  window.addEventListener('resize', handleWindowResize)
+  attachSidebarObserver()
+})
+
+onUnmounted(() => {
+  stopTransitionSync()
+  sidebarObserver?.disconnect()
+  sidebarObserver = null
+  window.removeEventListener('resize', handleWindowResize)
+  if (props.isMacOS) {
+    void window.electronAPI?.win?.setNativeGlassFrame?.(null)?.catch(() => {})
+  }
+})
 </script>
 
 <template>
   <div class="flex h-screen w-full min-w-0 overflow-hidden relative">
-    <!-- Modern Adaptive Sidebar -->
+    <!-- Modern Adaptive Sidebar (Flush Full-Height Rail) -->
     <aside
       v-if="!useBottomNav"
+      ref="sidebarRef"
       :class="[
         'modern-sidebar flex flex-col shrink-0 z-10 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
         isMacOS ? 'pt-[48px]' : 'pt-3',
-        effectiveSidebarCollapsed ? (isMacOS ? 'w-[86px]' : 'w-[64px]') : 'w-[232px]'
+        effectiveSidebarCollapsed
+          ? (isMacOS ? 'w-[86px]' : 'w-[64px]')
+          : 'w-[232px]'
       ]"
     >
       <div
