@@ -449,52 +449,53 @@ watch(
       />
 
       <!-- Adaptive App Shell (Modern / Classic) -->
-      <component
-        v-else
-        :is="activeShellComponent"
-        :is-mac-o-s="isMacOS"
-        :use-bottom-nav="useBottomNav"
-        :home-bottom-nav-style="homeBottomNavStyle"
-        :effective-sidebar-collapsed="effectiveSidebarCollapsed"
-        :is-window-maximized="isWindowMaximized"
-        :home-nav-items="homeNavItems"
-        :on-toggle-sidebar="toggleSidebar"
-        :on-minimize="minimizeWindow"
-        :on-toggle-maximize="toggleMaximize"
-        :on-close="closeWindow"
-      >
-        <template #banner>
-          <ModernUiUpgradeBanner v-if="appUiMode === 'classic'" />
-        </template>
+      <div v-else key="home-shell" class="h-screen w-full min-w-0 overflow-hidden">
+        <component
+          :is="activeShellComponent"
+          :is-mac-o-s="isMacOS"
+          :use-bottom-nav="useBottomNav"
+          :home-bottom-nav-style="homeBottomNavStyle"
+          :effective-sidebar-collapsed="effectiveSidebarCollapsed"
+          :is-window-maximized="isWindowMaximized"
+          :home-nav-items="homeNavItems"
+          :on-toggle-sidebar="toggleSidebar"
+          :on-minimize="minimizeWindow"
+          :on-toggle-maximize="toggleMaximize"
+          :on-close="closeWindow"
+        >
+          <template #banner>
+            <ModernUiUpgradeBanner v-if="appUiMode === 'classic'" />
+          </template>
 
-        <Transition name="fade" mode="out-in">
-          <BookshelfView
-            v-if="currentView === 'bookshelf'"
-            ref="bookshelfViewRef"
-            @open-book="openBook"
-            class="fade-element max-w-7xl mx-auto"
-          />
-          <SettingsView
-            v-else-if="currentView === 'settings'"
-            @back="currentView = 'bookshelf'"
-            @open-reading-stats="openGlobalStats"
-            @refresh-settings="() => {}"
-            class="fade-element max-w-5xl mx-auto"
-          />
-          <ReadingStatsView
-            v-else-if="currentView === 'stats'"
-            :book-id="statsBookId"
-            @back="closeStats"
-            @open-book-stats="openStatsBook"
-            class="fade-element max-w-5xl mx-auto"
-          />
-          <BookmarksView
-            v-else-if="currentView === 'bookmarks'"
-            @open-book="openBook"
-            class="fade-element max-w-5xl mx-auto"
-          />
-        </Transition>
-      </component>
+          <Transition name="fade" mode="out-in">
+            <BookshelfView
+              v-if="currentView === 'bookshelf'"
+              ref="bookshelfViewRef"
+              @open-book="openBook"
+              class="fade-element max-w-7xl mx-auto"
+            />
+            <SettingsView
+              v-else-if="currentView === 'settings'"
+              @back="currentView = 'bookshelf'"
+              @open-reading-stats="openGlobalStats"
+              @refresh-settings="() => {}"
+              class="fade-element max-w-5xl mx-auto"
+            />
+            <ReadingStatsView
+              v-else-if="currentView === 'stats'"
+              :book-id="statsBookId"
+              @back="closeStats"
+              @open-book-stats="openStatsBook"
+              class="fade-element max-w-5xl mx-auto"
+            />
+            <BookmarksView
+              v-else-if="currentView === 'bookmarks'"
+              @open-book="openBook"
+              class="fade-element max-w-5xl mx-auto"
+            />
+          </Transition>
+        </component>
+      </div>
     </Transition>
   </div>
 </template>

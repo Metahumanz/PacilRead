@@ -383,21 +383,22 @@ export function useSettings() {
   const loadAllSettings = async () => {
     settingsLoaded.value = false
     try {
-      resetSettingsState()
       const s = await loadSettingsEntity(true)
-
       const uiResolution = resolveInitialUiMode(s)
+      resetSettingsState()
+
       appUiMode.value = uiResolution.uiMode
       appUiModeMigratedFromLegacy.value = uiResolution.migratedFromLegacy
       appModernPromptDismissed.value = s[APP_MODERN_PROMPT_DISMISSED_KEY] === 'true'
+
+      let pendingUiPersist: Record<string, string> | null = null
       if (uiResolution.needsPersist) {
-        const persisted: Record<string, string> = {
+        pendingUiPersist = {
           [APP_UI_MODE_KEY]: uiResolution.uiMode,
         }
         if (uiResolution.migratedFromLegacy) {
-          persisted[APP_UI_MODE_MIGRATED_KEY] = 'true'
+          pendingUiPersist[APP_UI_MODE_MIGRATED_KEY] = 'true'
         }
-        await mergeSettingsEntity(persisted)
       }
 
       // Load settings from settings map (v8 JSON format)
@@ -556,6 +557,10 @@ export function useSettings() {
       if (v('readingTimeTrackingEnabled') !== undefined || v('reading_time_tracking_enabled') !== undefined) readingTimeTrackingEnabled.value = (v('readingTimeTrackingEnabled') || v('reading_time_tracking_enabled')) === 'true'
       if (v('readingTimeStatsHidden') !== undefined) readingTimeStatsHidden.value = v('readingTimeStatsHidden')! === 'true'
       if (v('readingStatsDeviceId') !== undefined || v('reading_stats_device_id') !== undefined) readingStatsDeviceId.value = (v('readingStatsDeviceId') || v('reading_stats_device_id')) || ''
+
+      if (pendingUiPersist) {
+        await mergeSettingsEntity(pendingUiPersist)
+      }
 
       // Load custom themes from themes.json (v8 format)
       try {

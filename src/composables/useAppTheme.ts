@@ -44,6 +44,9 @@ import {
   type WinBackgroundMaterial,
 } from '../utils/platformGlass'
 
+let lastAppliedNativeTheme = ''
+let lastAppliedWinMaterial = ''
+
 type ResolvedAppBucket = 'light' | 'dark'
 export type AppPlatform = 'mac' | 'win' | 'linux'
 
@@ -237,8 +240,12 @@ export function useAppTheme() {
       }
     }
 
-    window.electronAPI?.win?.setNativeTheme?.(appThemeMode.value)?.catch(() => {})
-    if (appPlatform.value === 'win') {
+    if (lastAppliedNativeTheme !== appThemeMode.value) {
+      lastAppliedNativeTheme = appThemeMode.value
+      window.electronAPI?.win?.setNativeTheme?.(appThemeMode.value)?.catch(() => {})
+    }
+    if (appPlatform.value === 'win' && lastAppliedWinMaterial !== resolvedWinBackgroundMaterial.value) {
+      lastAppliedWinMaterial = resolvedWinBackgroundMaterial.value
       window.electronAPI?.win?.setBackgroundMaterial?.(resolvedWinBackgroundMaterial.value)?.catch(() => {})
     }
   }
@@ -279,6 +286,7 @@ export function useAppTheme() {
   const setWinBackgroundMaterial = async (material: WinBackgroundMaterial) => {
     const normalized = normalizeWinBackgroundMaterial(material)
     winBackgroundMaterial.value = normalized
+    lastAppliedWinMaterial = normalized
     await saveSetting('win_background_material', normalized)
     await window.electronAPI?.win?.setBackgroundMaterial?.(normalized)?.catch(() => {})
   }
@@ -291,12 +299,12 @@ export function useAppTheme() {
 
   const setAppUiMode = async (mode: AppUiMode) => {
     const nextMode: AppUiMode = mode === 'classic' ? 'classic' : 'modern'
-    appUiMode.value = nextMode
-    await saveSetting(APP_UI_MODE_KEY, nextMode)
     if (nextMode === 'modern' && !appModernPromptDismissed.value) {
       appModernPromptDismissed.value = true
       await saveSetting(APP_MODERN_PROMPT_DISMISSED_KEY, 'true')
     }
+    await saveSetting(APP_UI_MODE_KEY, nextMode)
+    appUiMode.value = nextMode
   }
 
   const dismissModernUiPrompt = async () => {
