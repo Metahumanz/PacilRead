@@ -7,6 +7,14 @@ export interface ChangelogItem {
 
 export const changelogItems: ChangelogItem[] = [
   {
+    version: '1.5.1',
+    date: '2026-12-31',
+    changes: [
+      '默认使用蓝色书签图标。可在「设置 → 外观显示 → 应用图标」切换为经典图标，重启后保留选择。',
+      '切换作用于 Windows 运行窗口或 macOS Dock，安装包和固定快捷方式保持默认图标。'
+    ]
+  },
+  {
     version: '1.5.0',
     date: '2026-12-31',
     changes: [

@@ -18,6 +18,42 @@ const MIN_DISPLAY_REFRESH_RATE = 24
 const MAX_DISPLAY_REFRESH_RATE = 360
 const DEFAULT_DISPLAY_REFRESH_RATE = 60
 
+function iconPath(classic: boolean): string {
+  const name = classic ? 'icon-classic.png' : 'icon.png'
+  return is.dev ? join(app.getAppPath(), 'public', name) : join(__dirname, '../dist', name)
+}
+
+function iconPreference(): string {
+  return join(app.getPath('userData'), 'window-icon.txt')
+}
+
+export function usesClassicIcon(): boolean {
+  try {
+    return readFileSync(iconPreference(), 'utf8') === 'classic'
+  } catch {
+    return false
+  }
+}
+
+export function setClassicIcon(classic: unknown): void {
+  if (typeof classic !== 'boolean' || !mainWindow || mainWindow.isDestroyed()) {
+    throw new Error('Invalid window icon request')
+  }
+  const win = mainWindow
+  const apply = (path: string) => {
+    if (process.platform === 'darwin') app.dock?.setIcon(path)
+    else win.setIcon(path)
+  }
+  const previous = usesClassicIcon()
+  apply(iconPath(classic))
+  try {
+    writeFileSync(iconPreference(), classic ? 'classic' : 'blue')
+  } catch (error) {
+    apply(iconPath(previous))
+    throw error
+  }
+}
+
 export function getMainWindow(): BrowserWindow | null {
   return mainWindow
 }
@@ -302,9 +338,8 @@ export function createWindow(): void {
       if (saved.y < wa.y) saved.y = wa.y
     }
   }
-  const windowIcon = is.dev
-    ? join(app.getAppPath(), 'public/icon.png')
-    : join(__dirname, '../dist/icon.png')
+  const windowIcon = iconPath(usesClassicIcon())
+  if (process.platform === 'darwin') app.dock?.setIcon(windowIcon)
 
   const isMac = process.platform === 'darwin'
   const isWin = process.platform === 'win32'
