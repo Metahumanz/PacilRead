@@ -7,6 +7,7 @@ defineProps<{
   homeBottomNavStyle: string
   effectiveSidebarCollapsed: boolean
   isWindowMaximized: boolean
+  lockMainScroll?: boolean
   homeNavItems: HomeNavItem[]
   onToggleSidebar: () => void
   onMinimize: () => void
@@ -96,7 +97,17 @@ defineProps<{
         </div>
       </div>
 
-      <div :class="['flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar', useBottomNav ? 'px-4 sm:px-6 pb-28' : 'px-10 pb-10']">
+      <div
+        :class="[
+          'flex-1 min-w-0 min-h-0',
+          lockMainScroll
+            ? 'flex flex-col overflow-hidden'
+            : 'overflow-y-auto overflow-x-hidden custom-scrollbar',
+          lockMainScroll
+            ? (useBottomNav ? 'px-4 sm:px-6' : 'px-10')
+            : (useBottomNav ? 'px-4 sm:px-6 pb-28' : 'px-10 pb-10')
+        ]"
+      >
         <slot name="banner" />
         <slot />
       </div>
