@@ -8,7 +8,27 @@ import {
   clampGlassOpacity,
   clampHudMargin,
 } from '../utils/settingsSchema'
+import {
+  APP_THEME_CONFIG_KEY,
+  APP_THEME_PRESETS_KEY,
+  APP_THEME_UNDO_KEY,
+  READER_THEME_UNDO_KEY,
+} from '../utils/appThemeConfig'
+import {
+  APP_MODERN_PROMPT_DISMISSED_KEY,
+  APP_UI_MODE_KEY,
+  APP_UI_MODE_MIGRATED_KEY,
+  resolveInitialUiMode,
+  type AppUiMode,
+} from '../utils/uiMode'
 import { normalizeShortcutBindings } from '../utils/keyboardShortcuts'
+import { normalizeBookshelfSortOrder, type BookshelfSortOrder } from '../utils/bookshelfManagement'
+import {
+  normalizeFloatingGlassMode,
+  normalizeWinBackgroundMaterial,
+  type AppFloatingGlassMode,
+  type WinBackgroundMaterial,
+} from '../utils/platformGlass'
 
 export {
   DEFAULT_BOOKSHELF_PROGRESS_PREFETCH_LIMIT,
@@ -174,6 +194,13 @@ const sidebarCollapsed = ref(false)
 const viewMode = ref<'grid' | 'list'>('grid')
 const bookshelfShowAddEntry = ref(true)
 const bookshelfProgressPrefetchLimit = ref(DEFAULT_BOOKSHELF_PROGRESS_PREFETCH_LIMIT)
+const bookshelfPinTagFilter = ref(false)
+const bookshelfPinSeriesFilter = ref(false)
+const bookshelfPinStatusFilter = ref(false)
+const bookshelfShowsQuickTagStrip = ref(true)
+const bookshelfSortOrder = ref<BookshelfSortOrder>('recent')
+const winBackgroundMaterial = ref<WinBackgroundMaterial>('mica')
+const appFloatingGlassMode = ref<AppFloatingGlassMode | ''>('')
 
 // Home navigation preferences are desktop-private WebDAV settings.
 const homeNavAutoSwitchEnabled = ref(true)
@@ -189,6 +216,13 @@ const appThemeMode = ref<AppThemeMode>('system')
 const appLightStyleVariant = ref<AppLightStyleVariant>('yunbai')
 const appDarkStyleVariant = ref<AppDarkStyleVariant>('yemu')
 const glassOpacityPercent = ref(80)
+const appUiMode = ref<AppUiMode>('modern')
+const appUiModeMigratedFromLegacy = ref(false)
+const appModernPromptDismissed = ref(false)
+const appThemeConfigJson = ref('')
+const appThemePresetsJson = ref('[]')
+const appThemeUndoSnapshotJson = ref('')
+const readerThemeUndoSnapshotJson = ref('')
 
 // Reader display
 const readerAutoNightEnabled = ref(false)
@@ -294,6 +328,13 @@ function resetSettingsState() {
   viewMode.value = 'grid'
   bookshelfShowAddEntry.value = true
   bookshelfProgressPrefetchLimit.value = DEFAULT_BOOKSHELF_PROGRESS_PREFETCH_LIMIT
+  bookshelfPinTagFilter.value = false
+  bookshelfPinSeriesFilter.value = false
+  bookshelfPinStatusFilter.value = false
+  bookshelfShowsQuickTagStrip.value = true
+  bookshelfSortOrder.value = 'recent'
+  winBackgroundMaterial.value = 'mica'
+  appFloatingGlassMode.value = ''
   homeNavAutoSwitchEnabled.value = true
   homeNavManualMode.value = 'sidebar'
   homeBottomNavStyle.value = 'compact'
@@ -305,6 +346,13 @@ function resetSettingsState() {
   appLightStyleVariant.value = 'yunbai'
   appDarkStyleVariant.value = 'yemu'
   glassOpacityPercent.value = 80
+  appUiMode.value = 'modern'
+  appUiModeMigratedFromLegacy.value = false
+  appModernPromptDismissed.value = false
+  appThemeConfigJson.value = ''
+  appThemePresetsJson.value = '[]'
+  appThemeUndoSnapshotJson.value = ''
+  readerThemeUndoSnapshotJson.value = ''
   readerAutoNightEnabled.value = false
   readerAutoNightCustomPolicy.value = 'preserve'
 
@@ -335,8 +383,23 @@ export function useSettings() {
   const loadAllSettings = async () => {
     settingsLoaded.value = false
     try {
-      resetSettingsState()
       const s = await loadSettingsEntity(true)
+      const uiResolution = resolveInitialUiMode(s)
+      resetSettingsState()
+
+      appUiMode.value = uiResolution.uiMode
+      appUiModeMigratedFromLegacy.value = uiResolution.migratedFromLegacy
+      appModernPromptDismissed.value = s[APP_MODERN_PROMPT_DISMISSED_KEY] === 'true'
+
+      let pendingUiPersist: Record<string, string> | null = null
+      if (uiResolution.needsPersist) {
+        pendingUiPersist = {
+          [APP_UI_MODE_KEY]: uiResolution.uiMode,
+        }
+        if (uiResolution.migratedFromLegacy) {
+          pendingUiPersist[APP_UI_MODE_MIGRATED_KEY] = 'true'
+        }
+      }
 
       // Load settings from settings map (v8 JSON format)
       const v = (key: string): string | undefined => s[key]
@@ -438,6 +501,19 @@ export function useSettings() {
       if (v('bookshelf_progress_prefetch_limit') !== undefined) {
         bookshelfProgressPrefetchLimit.value = clampBookshelfProgressPrefetchLimit(v('bookshelf_progress_prefetch_limit'))
       }
+      if (v('bookshelf_pin_tag_filter') !== undefined) bookshelfPinTagFilter.value = v('bookshelf_pin_tag_filter')! === 'true'
+      if (v('bookshelf_pin_series_filter') !== undefined) bookshelfPinSeriesFilter.value = v('bookshelf_pin_series_filter')! === 'true'
+      if (v('bookshelf_pin_status_filter') !== undefined) bookshelfPinStatusFilter.value = v('bookshelf_pin_status_filter')! === 'true'
+      if (v('bookshelf_shows_quick_tag_strip') !== undefined) bookshelfShowsQuickTagStrip.value = v('bookshelf_shows_quick_tag_strip')! !== 'false'
+      if (v('bookshelf_sort_order') !== undefined) {
+        bookshelfSortOrder.value = normalizeBookshelfSortOrder(v('bookshelf_sort_order'))
+      }
+      if (v('win_background_material') !== undefined) {
+        winBackgroundMaterial.value = normalizeWinBackgroundMaterial(v('win_background_material'))
+      }
+      if (v('app_floating_glass_mode') !== undefined) {
+        appFloatingGlassMode.value = normalizeFloatingGlassMode(v('app_floating_glass_mode')) ?? ''
+      }
       if (v('home_nav_auto_switch_enabled') !== undefined) homeNavAutoSwitchEnabled.value = v('home_nav_auto_switch_enabled')! !== 'false'
       if (v('home_nav_manual_mode') !== undefined) homeNavManualMode.value = v('home_nav_manual_mode')! === 'bottom' ? 'bottom' : 'sidebar'
       if (v('home_bottom_nav_style') !== undefined) homeBottomNavStyle.value = v('home_bottom_nav_style')! || 'compact'
@@ -464,11 +540,27 @@ export function useSettings() {
       if (v('glass_opacity_percent') !== undefined) {
         glassOpacityPercent.value = clampGlassOpacity(parseInt(v('glass_opacity_percent')!) || 80)
       }
+      if (v(APP_THEME_CONFIG_KEY) !== undefined) {
+        appThemeConfigJson.value = v(APP_THEME_CONFIG_KEY)!
+      }
+      if (v(APP_THEME_PRESETS_KEY) !== undefined) {
+        appThemePresetsJson.value = v(APP_THEME_PRESETS_KEY)! || '[]'
+      }
+      if (v(APP_THEME_UNDO_KEY) !== undefined) {
+        appThemeUndoSnapshotJson.value = v(APP_THEME_UNDO_KEY)!
+      }
+      if (v(READER_THEME_UNDO_KEY) !== undefined) {
+        readerThemeUndoSnapshotJson.value = v(READER_THEME_UNDO_KEY)!
+      }
       if (v('reader_pIndent') !== undefined) pIndent.value = parseFloat(v('reader_pIndent')!) || 2
       if (v('reader_pSpacing') !== undefined) pSpacing.value = parseFloat(v('reader_pSpacing')!) || 0.8
       if (v('readingTimeTrackingEnabled') !== undefined || v('reading_time_tracking_enabled') !== undefined) readingTimeTrackingEnabled.value = (v('readingTimeTrackingEnabled') || v('reading_time_tracking_enabled')) === 'true'
       if (v('readingTimeStatsHidden') !== undefined) readingTimeStatsHidden.value = v('readingTimeStatsHidden')! === 'true'
       if (v('readingStatsDeviceId') !== undefined || v('reading_stats_device_id') !== undefined) readingStatsDeviceId.value = (v('readingStatsDeviceId') || v('reading_stats_device_id')) || ''
+
+      if (pendingUiPersist) {
+        await mergeSettingsEntity(pendingUiPersist)
+      }
 
       // Load custom themes from themes.json (v8 format)
       try {
@@ -577,14 +669,18 @@ export function useSettings() {
     hudFollowPage, hudTopMargin, hudBottomMargin,
     chapterTitleDisplay,
     sliderMode, sidebarCollapsed, viewMode, bookshelfShowAddEntry, bookshelfProgressPrefetchLimit,
+    bookshelfPinTagFilter, bookshelfPinSeriesFilter, bookshelfPinStatusFilter, bookshelfShowsQuickTagStrip,
+    bookshelfSortOrder, winBackgroundMaterial, appFloatingGlassMode,
     homeNavAutoSwitchEnabled, homeNavManualMode,
     homeBottomNavStyle, homeNavPortraitMode, homeNavLandscapeMode,
     homeSidebarPresentation, homeFixedSidebarStyle,
     appThemeMode, appLightStyleVariant, appDarkStyleVariant, glassOpacityPercent,
+    appUiMode, appUiModeMigratedFromLegacy, appModernPromptDismissed,
+    appThemeConfigJson, appThemePresetsJson, appThemeUndoSnapshotJson, readerThemeUndoSnapshotJson,
     readerAutoNightEnabled, readerAutoNightCustomPolicy,
     // Methods
     loadAllSettings, saveAllStyling, saveTtsSettings, saveSetting
   }
 }
 
-export type { }
+export type { AppUiMode }

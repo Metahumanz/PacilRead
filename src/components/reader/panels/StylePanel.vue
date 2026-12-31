@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useSettings } from '../../../composables/useSettings'
 import { useTheme } from '../../../composables/useTheme'
+import { useThemeBridge } from '../../../composables/useThemeBridge'
+import { notifyError, notifySuccess } from '../../../composables/useNotifications'
+import AppIcon from '../../common/AppIcon.vue'
 import { onBeforeUnmount } from 'vue'
 
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -23,6 +26,22 @@ const theme = useTheme({
   }
 })
 const { newThemeName, applyThemeConfig, applyTheme, saveTheme, deleteTheme } = theme
+const { canUndoAppSync, applyReaderThemeToApp, undoAppThemeSync } = useThemeBridge()
+
+const extractAppThemeFromPaper = async () => {
+  try {
+    await applyReaderThemeToApp()
+    notifySuccess('已根据当前阅读纸张生成应用动态主题')
+  } catch (error) {
+    console.error('Extract app theme from reader failed:', error)
+    notifyError('提取应用配色失败')
+  }
+}
+
+const handleUndoAppTheme = async () => {
+  const ok = await undoAppThemeSync()
+  if (ok) notifySuccess('已恢复先前的界面主题')
+}
 
 let stylingSaveTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -203,6 +222,25 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
         </div>
       </div>
     </div>
+
+    <div class="sp-divider"></div>
+
+    <div class="sr themes-sr">
+      <label>应用联动</label>
+      <div class="flex-row" style="align-items: center;">
+        <button @click="extractAppThemeFromPaper" class="s-btn inline-flex items-center gap-1.5" style="flex: 1; justify-content: center;">
+          <AppIcon name="sparkles" :size="13" />
+          <span>从当前纸张提取应用配色</span>
+        </button>
+        <button
+          v-if="canUndoAppSync"
+          @click="handleUndoAppTheme"
+          class="s-btn-ghost"
+        >
+          撤销
+        </button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -241,6 +279,8 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
 .flex-1 { flex:1; }
 .s-btn { padding:6px 12px; border-radius:8px; background:#3b82f6; border:none; color:white; font-size:12px; font-weight:700; cursor:pointer; transition:all .2s; }
 .s-btn:hover { background:#2563eb; }
+.s-btn-ghost { padding:6px 12px; border-radius:8px; background:transparent; border:1px solid rgba(255,255,255,0.28); color:rgba(255,255,255,0.88); font-size:12px; font-weight:600; cursor:pointer; transition:all .2s; }
+.s-btn-ghost:hover { background:rgba(255,255,255,0.1); color:white; }
 .theme-list { display:flex; flex-wrap:wrap; gap:8px; flex:1; }
 .theme-tag { display:flex; align-items:center; background:rgba(255,255,255,0.08); border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.1); }
 .theme-n { padding:4px 8px; font-size:11px; color:white; background:none; border:none; cursor:pointer; }

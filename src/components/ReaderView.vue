@@ -17,6 +17,8 @@ import { useReaderPrewarm } from '../composables/useReaderPrewarm'
 import { useReaderProgress } from '../composables/useReaderProgress'
 import { usePageFlipScheduler } from '../composables/usePageFlipScheduler'
 import { createBookmark, type BookmarkTarget } from '../composables/useBookmarks'
+import { confirmDialog } from '../composables/useConfirmDialog'
+import { notifyError } from '../composables/useNotifications'
 import { computeReaderPageMetrics } from '../utils/readerLayout'
 import { perfLog, perfNow } from '../utils/perf'
 import { isSimilarRemoteProgress } from '../utils/remoteProgress'
@@ -29,6 +31,7 @@ import { isDoublePageAvailable, resolveReaderPageMode } from '../utils/readerPag
 import ReaderHUD from './reader/ReaderHUD.vue'
 import ReaderMenu from './reader/ReaderMenu.vue'
 import ReaderOverlayDialog from './reader/ReaderOverlayDialog.vue'
+import AppIcon from './common/AppIcon.vue'
 import StylePanel from './reader/panels/StylePanel.vue'
 import TOCPanel from './reader/panels/TOCPanel.vue'
 import SearchPanel from './reader/panels/SearchPanel.vue'
@@ -152,13 +155,11 @@ const readerDialogKind = computed<'small' | 'large'>(() => {
 })
 const readerDialogTransformOrigin = computed(() => {
   const { width, height } = viewportSize.value
-  const horizontal = readerDialogOrigin.value.x < width * 0.35
-    ? 'left'
-    : readerDialogOrigin.value.x > width * 0.65 ? 'right' : 'center'
-  const vertical = readerDialogOrigin.value.y < height * 0.35
-    ? 'top'
-    : readerDialogOrigin.value.y > height * 0.65 ? 'bottom' : 'center'
-  return `${horizontal} ${vertical}`
+  const safeW = Math.max(width, 1)
+  const safeH = Math.max(height, 1)
+  const px = Math.min(78, Math.max(22, Math.round((readerDialogOrigin.value.x / safeW) * 100)))
+  const py = Math.min(82, Math.max(18, Math.round((readerDialogOrigin.value.y / safeH) * 100)))
+  return `${px}% ${py}%`
 })
 let lastFirstReadableLoggedBookId = -1
 
@@ -220,7 +221,8 @@ const flushDeferredProgressUpload = async () => {
   deferredProgressUpload = null
   if (pending && !readerDisposed) await uploadProgressToWebdav(pending)
 }
-const { resolvedBucket } = useAppTheme()
+const { resolvedBucket, appUiMode } = useAppTheme()
+const isModern = computed(() => appUiMode.value === 'modern')
 const readingTimeTracker = useReadingTimeTracker({
   enabled: readingTimeTrackingEnabled,
   book: computed(() => {
@@ -364,6 +366,38 @@ const readerPaperColor = computed(() => (
     ? '#0b1320'
     : coverColor.value
 ))
+
+function isColorLuminanceDark(color: string): boolean {
+  const s = color.trim().toLowerCase()
+  if (s.startsWith('#')) {
+    const hex = s.slice(1)
+    const full = hex.length === 3
+      ? hex.split('').map(c => c + c).join('')
+      : hex.slice(0, 6)
+    if (full.length === 6) {
+      const r = parseInt(full.slice(0, 2), 16)
+      const g = parseInt(full.slice(2, 4), 16)
+      const b = parseInt(full.slice(4, 6), 16)
+      if ([r, g, b].every(Number.isFinite)) {
+        return (0.299 * r + 0.587 * g + 0.114 * b) < 140
+      }
+    }
+  }
+  const rgbMatch = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
+  if (rgbMatch) {
+    const r = Number(rgbMatch[1])
+    const g = Number(rgbMatch[2])
+    const b = Number(rgbMatch[3])
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 140
+  }
+  return false
+}
+
+const isPaperDark = computed(() => {
+  if (shouldOverrideAutoNight.value || isAutoNightActive.value) return true
+  if (bgImage.value && blurAmount.value > 0) return true
+  return isColorLuminanceDark(readerPaperColor.value || '#0b1320')
+})
 const readerPaperImage = computed(() => (
   bgImage.value && !shouldOverrideAutoNight.value ? `url('${bgImage.value}')` : 'none'
 ))
@@ -383,8 +417,11 @@ const pagination = usePagination({
     const snap = paginator.capturePaginationSnapshot(ch.id)
     return paginator.getCachedPageCount(ch.id, snap.hash)
   },
-  onBeforeChapterChange: (newIndex: number) => {
-    prewarmChapterAt(newIndex, { mode: 'partial', targetPageIndex: 0, extraPagesAfterTarget: 2 })
+  onBeforeChapterChange: (newIndex: number, direction?: 1 | -1) => {
+    if (direction !== undefined && direction < 0) {
+      return prewarmChapterAt(newIndex)
+    }
+    return prewarmChapterAt(newIndex, { mode: 'partial', targetPageIndex: 0, extraPagesAfterTarget: 2 })
   },
 })
 const {
@@ -849,8 +886,14 @@ const {
   handleTtsClick, loadVoices, injectHighlightStyles, speakText,
 } = tts
 
-const handleMissingMimoKey = () => {
-  if (confirm('尚未配置小米 MiMo API Key，是否立即前往设置？')) {
+const handleMissingMimoKey = async () => {
+  const confirmed = await confirmDialog({
+    title: '尚未配置小米 MiMo API Key',
+    message: '使用小米 MiMo 语音需要先配置 API Key，是否立即前往控制台获取？',
+    confirmText: '前往配置',
+    cancelText: '暂不',
+  })
+  if (confirmed) {
     showMenu.value = true
     openPanel('tts')
     window.open('https://platform.xiaomimimo.com/#/console/api-keys', '_blank')
@@ -859,7 +902,7 @@ const handleMissingMimoKey = () => {
 
 const startTts = () => {
   const res = tts.startTts(ttsSleepDurationMs.value)
-  if (res === 'MIMO_KEY_MISSING') handleMissingMimoKey()
+  if (res === 'MIMO_KEY_MISSING') void handleMissingMimoKey()
 }
 
 // ---- Auto Page ----
@@ -967,7 +1010,7 @@ const disableKeyHints = async () => {
 
 const isReaderChromeTarget = (target: EventTarget | null) => {
   const t = target as HTMLElement | null
-  return !!t?.closest('.m-top, .m-bot, .m-info, .sty-p, .toc-p, .search-p, .rules-p, .copy-modal, .reader-options-p, .bookmark-p, .reader-overlay, .selection-menu-layer, .reader-text-selection-layer, .key-hints-overlay, .remote-progress-banner')
+  return !!t?.closest('.m-top, .m-bot, .m-info, .m-bottom-card, .sty-p, .toc-p, .search-p, .rules-p, .copy-modal, .reader-options-p, .bookmark-p, .reader-overlay, .selection-menu-layer, .reader-text-selection-layer, .key-hints-overlay, .remote-progress-banner')
 }
 
 const isReaderTextTarget = (target: EventTarget | null) => {
@@ -1567,7 +1610,7 @@ const generateShareCard = async () => {
     showCopyModal.value = false
     showSharePreview.value = true
   } catch (error) {
-    alert(`生成分享卡失败: ${(error as Error).message}`)
+    notifyError(`生成分享卡失败: ${(error as Error).message}`)
   } finally {
     shareCardGenerating.value = false
   }
@@ -1616,6 +1659,7 @@ const shouldBlockReaderShortcuts = (target: EventTarget | null) => (
 const handleKeydown = (e: KeyboardEvent) => {
   const k = e.key
   if (k === 'Escape') {
+    if (document.querySelector('[role="menu"]')) return
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation()
     if (showSelectionMenu.value) { showSelectionMenu.value = false; return }
     if (showSharePreview.value) { showSharePreview.value = false; return }
@@ -1885,8 +1929,9 @@ onUnmounted(async () => {
 </script>
 
 <template>
-  <div class="reader-root" :style="{ 
+  <div class="reader-root" :class="{ 'is-modern-reader': isModern }" :data-paper-dark="isPaperDark ? 'true' : 'false'" :style="{ 
     touchAction: showMenu ? 'auto' : 'none',
+    backgroundColor: readerPaperColor || '#0b1320',
     '--dur-slide': flipDurationMap.slide,
     '--dur-cover': flipDurationMap.cover,
     '--dur-simulation': flipDurationMap.simulation,
@@ -1906,7 +1951,7 @@ onUnmounted(async () => {
 
     <template v-else>
       <div v-if="!book || chapters.length === 0 || !hasReadableChapters" class="empty-reader">
-        <div class="empty-reader-card">
+        <div class="empty-reader-card" :class="{ 'modern-dialog-card': isModern }">
           <div class="empty-reader-icon">!</div>
           <h2>{{ book ? '这本书暂无可读取正文' : '未找到书籍记录' }}</h2>
           <p>
@@ -1915,7 +1960,7 @@ onUnmounted(async () => {
               : '当前书籍记录不存在，可能已被删除或同步数据不完整。'
             }}
           </p>
-          <button @click="handleGoBack">返回书架</button>
+          <button :class="isModern ? 'app-button app-button-primary modern-ctrl-md px-5 text-[13px]' : ''" @click="handleGoBack">返回书架</button>
         </div>
       </div>
 
@@ -2039,7 +2084,8 @@ onUnmounted(async () => {
       <Transition name="fade">
         <div
           v-if="showKeyHints"
-          class="key-hints-overlay absolute inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm"
+          class="key-hints-overlay absolute inset-0 z-[100] flex items-center justify-center p-6"
+          :class="isModern ? 'app-modal-backdrop' : 'bg-black/40 backdrop-blur-sm'"
           @click.stop
           @pointerdown.stop
           @pointermove.stop
@@ -2048,7 +2094,58 @@ onUnmounted(async () => {
           @wheel.stop
           @contextmenu.prevent.stop
         >
-          <div class="glass-dark p-8 rounded-3xl w-full max-w-md shadow-2xl border border-white/10 animate-scale-up">
+          <div
+            v-if="isModern"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modern-key-hints-title"
+            class="modern-dialog-card w-full max-w-md p-6 text-[var(--app-text)]"
+          >
+            <div class="flex items-start justify-between gap-4 mb-5">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-[var(--app-accent-soft)] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                  <AppIcon name="keyboard" :size="18" />
+                </div>
+                <div>
+                  <h3 id="modern-key-hints-title" class="text-[17px] font-semibold app-title">快捷键指南</h3>
+                  <p class="text-[12px] app-muted mt-0.5">阅读常用按键与手势操作</p>
+                </div>
+              </div>
+              <button type="button" class="modern-dialog-close" aria-label="关闭快捷键指南" @click="closeKeyHints">
+                <AppIcon name="x" :size="15" />
+              </button>
+            </div>
+
+            <div class="space-y-2.5 mb-6">
+              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
+                <span class="text-[13px] app-subtitle">上一页</span>
+                <div class="flex flex-wrap justify-end gap-1.5">
+                  <kbd v-for="key in previousKeyLabels" :key="key" class="px-2 py-0.5 rounded-md bg-[var(--app-surface-raised)] border border-[var(--app-border)] text-[12px] font-mono app-title shadow-sm">{{ key }}</kbd>
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
+                <span class="text-[13px] app-subtitle">下一页</span>
+                <div class="flex flex-wrap justify-end gap-1.5">
+                  <kbd v-for="key in nextKeyLabels" :key="key" class="px-2 py-0.5 rounded-md bg-[var(--app-surface-raised)] border border-[var(--app-border)] text-[12px] font-mono app-title shadow-sm">{{ key }}</kbd>
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
+                <span class="text-[13px] app-subtitle">退出 / 菜单</span>
+                <kbd class="px-2 py-0.5 rounded-md bg-[var(--app-surface-raised)] border border-[var(--app-border)] text-[12px] font-mono app-title shadow-sm">ESC</kbd>
+              </div>
+              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
+                <span class="text-[13px] app-subtitle">鼠标操作</span>
+                <span class="text-[12px] app-muted">点击中间唤出菜单</span>
+              </div>
+            </div>
+
+            <div class="flex gap-2.5">
+              <button type="button" class="app-button modern-ctrl-md flex-1 justify-center text-[13px]" @click="disableKeyHints">不再提示</button>
+              <button type="button" class="app-button app-button-primary modern-ctrl-md flex-1 justify-center text-[13px]" @click="closeKeyHints">我知道了</button>
+            </div>
+          </div>
+
+          <div v-else class="glass-dark p-8 rounded-3xl w-full max-w-md shadow-2xl border border-white/10 animate-scale-up">
             <h3 class="text-2xl font-bold mb-6 flex items-center gap-3">⌨️ 快捷键指南</h3>
             <div class="space-y-4 mb-8">
               <div class="flex items-center justify-between gap-4 p-3 glass rounded-xl"><span class="text-slate-300 shrink-0">上一页</span><div class="flex flex-wrap justify-end gap-1"><kbd v-for="key in previousKeyLabels" :key="key" class="px-2 py-1 bg-white/10 rounded-lg shadow-sm border border-white/5 text-sm font-mono">{{ key }}</kbd></div></div>
@@ -2066,8 +2163,8 @@ onUnmounted(async () => {
 
       <ReaderHUD v-if="!showMenu && !hudFollowPage" v-bind="currentHudProps" />
 
-      <Transition name="fade">
-        <div v-if="bookmarkStatus" class="bookmark-toast">
+      <Transition name="bookmark-toast-pop">
+        <div v-if="bookmarkStatus" class="bookmark-toast" :class="{ 'is-menu-open': showMenu }">
           {{ bookmarkStatus }}
         </div>
       </Transition>
@@ -2207,12 +2304,12 @@ onUnmounted(async () => {
           @wheel.stop
         >
           <div class="selection-action-menu" :style="selectionMenuStyle" @click.stop @contextmenu.prevent.stop>
-            <button style="--d:0ms;--rd:80ms" type="button" @click="copySelectedText">复制</button>
-            <button style="--d:22ms;--rd:64ms" type="button" @click="shareSelectedText">分享</button>
-            <button style="--d:44ms;--rd:48ms" type="button" @click="replaceSelectedText">替换</button>
-            <button style="--d:66ms;--rd:32ms" type="button" @click="searchSelectedText">搜索</button>
-            <button style="--d:88ms;--rd:16ms" type="button" @click="speakSelectedText">朗读</button>
-            <button style="--d:110ms;--rd:0ms" type="button" @click="editSelectedText">编辑</button>
+            <button style="--d:0ms;--rd:30ms" type="button" @click="copySelectedText">复制</button>
+            <button style="--d:8ms;--rd:24ms" type="button" @click="shareSelectedText">分享</button>
+            <button style="--d:16ms;--rd:18ms" type="button" @click="replaceSelectedText">替换</button>
+            <button style="--d:24ms;--rd:12ms" type="button" @click="searchSelectedText">搜索</button>
+            <button style="--d:32ms;--rd:6ms" type="button" @click="speakSelectedText">朗读</button>
+            <button style="--d:40ms;--rd:0ms" type="button" @click="editSelectedText">编辑</button>
           </div>
         </div>
       </Transition>
@@ -2227,13 +2324,16 @@ onUnmounted(async () => {
         <div class="copy-modal reader-text-modal" @click.stop @wheel.stop>
           <div class="reader-text-modal-head">
             <h3>文字提取与复制</h3>
-            <button @click="showCopyModal = false">✕</button>
+            <button type="button" :class="{ 'modern-dialog-close': isModern }" aria-label="关闭" @click="showCopyModal = false">
+              <AppIcon v-if="isModern" name="x" :size="15" />
+              <template v-else>✕</template>
+            </button>
           </div>
           <textarea v-model="selectedText" class="reader-text-area"></textarea>
           <div class="reader-text-modal-actions">
-            <button @click="showCopyModal = false">取消</button>
-            <button @click="copyToClipboard">复制全文</button>
-            <button @click="generateShareCard" :disabled="shareCardGenerating">{{ shareCardGenerating ? '生成中...' : '分享' }}</button>
+            <button type="button" :class="isModern ? 'app-button modern-ctrl-md px-4 text-[13px]' : ''" @click="showCopyModal = false">取消</button>
+            <button type="button" :class="isModern ? 'app-button modern-ctrl-md px-4 text-[13px]' : ''" @click="copyToClipboard">复制全文</button>
+            <button type="button" :class="isModern ? 'app-button app-button-primary modern-ctrl-md px-4 text-[13px]' : ''" @click="generateShareCard" :disabled="shareCardGenerating">{{ shareCardGenerating ? '生成中...' : '分享' }}</button>
           </div>
         </div>
       </ReaderOverlayDialog>
@@ -2247,7 +2347,10 @@ onUnmounted(async () => {
         <div class="share-preview-panel" @click.stop @wheel.stop>
           <div class="share-preview-head">
             <div><h3 class="share-preview-title">分享图片预览</h3><p class="share-preview-detail">完整图片 · 1080px 宽 PNG</p></div>
-            <button @click="showSharePreview = false" class="share-preview-close">✕</button>
+            <button type="button" @click="showSharePreview = false" :class="isModern ? 'modern-dialog-close' : 'share-preview-close'" aria-label="关闭">
+              <AppIcon v-if="isModern" name="x" :size="15" />
+              <template v-else>✕</template>
+            </button>
           </div>
           <div class="share-preview-scroll" @wheel.stop>
             <img :src="shareCardDataUrl" alt="引用分享卡预览" />
@@ -2302,11 +2405,16 @@ onUnmounted(async () => {
 .selection-action-menu { position:fixed; width:min(328px, calc(100vw - 32px)); display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:10px; border:1px solid rgba(255,255,255,.12); border-radius:16px; background:rgba(15,23,42,.96); box-shadow:0 22px 58px rgba(0,0,0,.48); backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%); }
 .selection-action-menu,
 .selection-action-menu button { pointer-events:auto; }
-.selection-action-menu button { min-height:40px; border:1px solid rgba(255,255,255,.1); border-radius:10px; color:white; background:rgba(255,255,255,.075); font-size:13px; font-weight:750; cursor:pointer; opacity:0; transform:translateY(6px) scale(.98); animation:selection-action-in 180ms cubic-bezier(.16,1,.3,1) forwards; animation-delay:var(--d); }
+.selection-action-menu button { min-height:40px; border:1px solid rgba(255,255,255,.1); border-radius:10px; color:white; background:rgba(255,255,255,.075); font-size:13px; font-weight:750; cursor:pointer; opacity:0; transform:translateY(4px) scale(.97); animation:selection-action-in 150ms cubic-bezier(.22,1,.36,1) forwards; animation-delay:var(--d); }
 .selection-action-menu button:hover { border-color:rgba(96,165,250,.5); background:rgba(59,130,246,.22); }
-.selection-menu-enter-active,.selection-menu-leave-active { transition:opacity 150ms ease; }
+.selection-menu-enter-active { transition:opacity 170ms cubic-bezier(0.22, 1, 0.36, 1); }
+.selection-menu-leave-active { transition:opacity 130ms cubic-bezier(0.4, 0, 1, 1); }
+.selection-menu-enter-active .selection-action-menu { transition:opacity 150ms ease-out, transform 170ms cubic-bezier(0.22, 1, 0.36, 1); }
+.selection-menu-leave-active .selection-action-menu { transition:opacity 120ms ease-in, transform 130ms cubic-bezier(0.4, 0, 1, 1); }
 .selection-menu-enter-from,.selection-menu-leave-to { opacity:0; }
-.selection-menu-leave-active .selection-action-menu button { animation:selection-action-out 110ms ease forwards; animation-delay:var(--rd); }
+.selection-menu-enter-from .selection-action-menu { opacity:0; transform:scale(0.94); }
+.selection-menu-leave-to .selection-action-menu { opacity:0; transform:scale(0.96); }
+.selection-menu-leave-active .selection-action-menu button { animation:selection-action-out 100ms ease forwards; animation-delay:var(--rd); }
 @keyframes selection-action-in { to { opacity:1; transform:translateY(0) scale(1); } }
 @keyframes selection-action-out { to { opacity:0; transform:translateY(4px) scale(.98); } }
 .reader-text-modal { height:100%; display:flex; flex-direction:column; gap:16px; padding:22px; color:#f8fafc; }
@@ -2358,6 +2466,84 @@ onUnmounted(async () => {
 .empty-reader button { padding:10px 18px; border-radius:12px; background:#2563eb; color:white; font-weight:700; border:0; cursor:pointer; }
 .empty-reader button:hover { background:#3b82f6; }
 
+/* Modern Reader Overlays (Semantic Theme Tokens, Classic Untouched) */
+.reader-root.is-modern-reader .selection-action-menu {
+  background: color-mix(in srgb, var(--app-surface-raised) 84%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--app-border) 80%, transparent),
+    0 16px 40px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  color: var(--app-text);
+}
+.reader-root.is-modern-reader .selection-action-menu button {
+  border: 1px solid var(--app-border);
+  color: var(--app-text);
+  background: color-mix(in srgb, var(--app-surface-secondary) 88%, transparent);
+  font-weight: 600;
+}
+.reader-root.is-modern-reader .selection-action-menu button:hover {
+  border-color: var(--app-accent);
+  background: color-mix(in srgb, var(--app-accent) 16%, var(--app-surface-secondary));
+  color: var(--app-accent);
+}
+.reader-root.is-modern-reader .reader-text-modal,
+.reader-root.is-modern-reader .share-preview-panel {
+  color: var(--app-text);
+}
+.reader-root.is-modern-reader .reader-text-modal-head h3,
+.reader-root.is-modern-reader .share-preview-title {
+  color: var(--app-text);
+  font-weight: 650;
+}
+.reader-root.is-modern-reader .share-preview-detail {
+  color: var(--app-text-muted);
+}
+.reader-root.is-modern-reader .reader-text-area {
+  color: var(--app-text);
+  background: var(--app-surface-secondary);
+  border-color: var(--app-border);
+}
+.reader-root.is-modern-reader .reader-text-area:focus {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 18%, transparent);
+}
+.reader-root.is-modern-reader .reader-text-modal-actions button {
+  min-height: 36px;
+}
+.reader-root.is-modern-reader .share-preview-scroll {
+  background: var(--app-surface-secondary);
+  border-color: var(--app-border);
+}
+.reader-root.is-modern-reader .bookmark-toast {
+  background: color-mix(in srgb, var(--app-surface-raised) 84%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--app-border) 80%, transparent),
+    0 12px 30px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  color: var(--app-text);
+  font-weight: 600;
+}
+.reader-root.is-modern-reader .empty-reader {
+  color: var(--app-text);
+}
+.reader-root.is-modern-reader .empty-reader-card {
+  background: var(--app-surface-raised);
+  border-color: var(--app-border);
+}
+.reader-root.is-modern-reader .empty-reader-icon {
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+.reader-root.is-modern-reader .empty-reader p {
+  color: var(--app-text-secondary);
+}
+
 .page-stage { position:absolute; inset:0; z-index:1; overflow:hidden; contain:layout paint; }
 .page-layer,
 .page-snapshot,
@@ -2399,28 +2585,72 @@ onUnmounted(async () => {
 .reader-panel-content-enter-active,.reader-panel-content-leave-active { transition:opacity .14s ease; }
 .reader-panel-content-enter-from,.reader-panel-content-leave-to { opacity:0; }
 
-.menu-slide-enter-active, .menu-slide-leave-active { transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
-.menu-slide-enter-active :deep(.m-top),
-.menu-slide-leave-active :deep(.m-top),
-.menu-slide-enter-active :deep(.m-bottom-stack),
-.menu-slide-leave-active :deep(.m-bottom-stack) { transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+.bookmark-toast-pop-enter-active {
+  transition: opacity 190ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bookmark-toast-pop-leave-active {
+  transition: opacity 130ms ease-in, transform 130ms cubic-bezier(0.4, 0, 1, 1);
+}
+.bookmark-toast-pop-enter-from,
+.bookmark-toast-pop-leave-to {
+  opacity: 0;
+  transform: translate(-50%, -8px) scale(0.94);
+}
+
+.menu-slide-enter-active {
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.menu-slide-leave-active {
+  transition: opacity 155ms cubic-bezier(0.4, 0, 1, 1);
+}
+.menu-slide-enter-active :deep(.m-top) {
+  transition: opacity 200ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.menu-slide-leave-active :deep(.m-top) {
+  transition: opacity 140ms ease-in, transform 155ms cubic-bezier(0.4, 0, 1, 1);
+}
+.menu-slide-enter-active :deep(.m-bottom-stack) {
+  transition: opacity 200ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.menu-slide-leave-active :deep(.m-bottom-stack) {
+  transition: opacity 140ms ease-in, transform 155ms cubic-bezier(0.4, 0, 1, 1);
+}
 .menu-slide-enter-from, .menu-slide-leave-to { opacity: 0; }
-.menu-slide-enter-from :deep(.m-top), .menu-slide-leave-to :deep(.m-top) { opacity:0; transform:translateY(-10px); }
-.menu-slide-enter-from :deep(.m-bottom-stack), .menu-slide-leave-to :deep(.m-bottom-stack) { opacity:0; transform:translateY(14px); }
+.menu-slide-enter-from :deep(.m-top),
+.menu-slide-leave-to :deep(.m-top) {
+  opacity: 0;
+  transform: translateY(-14px);
+}
+.menu-slide-enter-from :deep(.m-bottom-stack),
+.menu-slide-leave-to :deep(.m-bottom-stack) {
+  opacity: 0;
+  transform: translateY(16px);
+}
 @media (prefers-reduced-motion: reduce) {
   .sf-enter-active,.sf-leave-active,
   .reader-panel-content-enter-active,.reader-panel-content-leave-active,
   .selection-menu-enter-active,.selection-menu-leave-active,
+  .selection-menu-enter-active .selection-action-menu,
+  .selection-menu-leave-active .selection-action-menu,
+  .bookmark-toast-pop-enter-active,.bookmark-toast-pop-leave-active,
   .menu-slide-enter-active,.menu-slide-leave-active,
   .menu-slide-enter-active :deep(.m-top),
   .menu-slide-leave-active :deep(.m-top),
   .menu-slide-enter-active :deep(.m-bottom-stack),
-  .menu-slide-leave-active :deep(.m-bottom-stack) { transition-duration:80ms; }
+  .menu-slide-leave-active :deep(.m-bottom-stack) {
+    transition-duration: 80ms;
+    transition-delay: 0ms;
+  }
   .sf-enter-from,.sf-leave-to,
+  .selection-menu-enter-from .selection-action-menu,
+  .selection-menu-leave-to .selection-action-menu,
+  .bookmark-toast-pop-enter-from,.bookmark-toast-pop-leave-to,
   .menu-slide-enter-from :deep(.m-top),
   .menu-slide-leave-to :deep(.m-top),
   .menu-slide-enter-from :deep(.m-bottom-stack),
-  .menu-slide-leave-to :deep(.m-bottom-stack) { transform:none; }
+  .menu-slide-leave-to :deep(.m-bottom-stack) { transform: none; }
+  .bookmark-toast-pop-enter-from,
+  .bookmark-toast-pop-leave-to { transform: translateX(-50%); }
   .selection-action-menu button { animation:none; opacity:1; transform:none; }
 }
 </style>

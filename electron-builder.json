@@ -9,6 +9,9 @@
     "dist/**/*",
     "dist-electron/**/*"
   ],
+  "asarUnpack": [
+    "dist-electron/native/**/*.node"
+  ],
   "publish": {
     "provider": "github",
     "owner": "Metahumanz",

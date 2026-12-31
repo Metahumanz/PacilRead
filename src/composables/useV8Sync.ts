@@ -6,6 +6,7 @@ import {
 import { createWebdavClient } from './useWebdavClient'
 import { buildPacilReadBaseUrl } from '../utils/webdav'
 import { normalizeBookMetadata } from '../utils/bookMetadata'
+import { canonicalizeBooks, canonicalizeBookmarks, canonicalizeStats } from '../utils/bookIdentity'
 import {
   formatOptionalAssetWarning,
   shouldSkipSourceFileForSnapshot,
@@ -93,6 +94,15 @@ function buildSyncEntities(dataStore = useDataStore()): SyncEntityPayloads {
     themes: entities.themes,
     bookmarks: entities.bookmarks,
     readingStats: entities.readingStats,
+  }
+}
+
+async function canonicalizeSyncEntities(entities: SyncEntityPayloads): Promise<SyncEntityPayloads> {
+  return {
+    ...entities,
+    books: await canonicalizeBooks(entities.books || []),
+    bookmarks: await canonicalizeBookmarks(entities.bookmarks || []),
+    readingStats: await canonicalizeStats(entities.readingStats || []),
   }
 }
 
@@ -239,12 +249,6 @@ async function webdavGet(path: string): Promise<string | null> {
   return getWebdavClient().getText(path)
 }
 
-async function webdavGetJson<T>(path: string): Promise<T | null> {
-  const data = await webdavGet(path)
-  if (!data) return null
-  try { return JSON.parse(data) as T } catch { return null }
-}
-
 async function webdavDelete(path: string): Promise<boolean> {
   return getWebdavClient().delete(path)
 }
@@ -281,10 +285,10 @@ export async function previewSyncDiff(): Promise<{
   try {
     const dataStore = await ensureDataStoreLoaded()
     const localEntities = buildSyncEntities(dataStore)
-    const remoteEntities = remapRemoteSyncEntityIds(localEntities, await downloadRemoteSyncEntities())
+    const remoteEntities = await downloadRemoteSyncEntities(localEntities)
     return {
       success: true,
-      preview: buildSyncDiffPreview(localEntities as any, remoteEntities as any),
+      preview: buildSyncDiffPreview(localEntities, remoteEntities),
     }
   } catch (e) {
     return { success: false, error: String(e) }
@@ -299,8 +303,10 @@ export async function applySyncResolution(
     const dataStore = await ensureDataStoreLoaded(onProgress)
     onProgress?.('正在下载远端差异数据...')
     const localEntities = buildSyncEntities(dataStore)
-    const remoteEntities = remapRemoteSyncEntityIds(localEntities, await downloadRemoteSyncEntities())
-    const merged = applySyncDiffResolution(localEntities as any, remoteEntities as any, resolutions)
+    const baseline = await resolveManifestAt(getWebdavContext().baseUrl, 'sync')
+    if (!baseline) throw new Error('远程没有增量同步数据')
+    const remoteEntities = await downloadRemoteSyncEntities(localEntities, baseline)
+    const merged = await canonicalizeSyncEntities(applySyncDiffResolution(localEntities, remoteEntities, resolutions))
 
     onProgress?.('正在应用选择结果...')
     await dataStore.replaceAllEntities(merged)
@@ -319,7 +325,7 @@ export async function applySyncResolution(
     appliedFiles.push('manifest.json')
 
     onProgress?.('正在同步封面文件...')
-    await downloadCovers(merged.books, onProgress)
+    await downloadCovers(merged.books, onProgress, undefined, baseline.manifest.assets, baseline.dataPrefix)
     const uploadedCovers = await uploadCovers(merged.books, onProgress)
     uploadedCovers.forEach(fileName => appliedFiles.push(`covers/${fileName}`))
 
@@ -330,28 +336,6 @@ export async function applySyncResolution(
 }
 
 // ---- Backward-compat helpers ----
-
-type FullSnapshotAvailability = 'snapshot' | 'legacy' | 'none'
-
-async function detectFullSnapshotAt(baseUrl: string): Promise<FullSnapshotAvailability> {
-  const ctx = getWebdavContext()
-  const existsAt = async (path: string): Promise<boolean> => {
-    try {
-      const response = await window.electronAPI.webdav.request({
-        url: `${baseUrl}/${path}`,
-        method: 'HEAD',
-        headers: { Authorization: `Basic ${ctx.auth}` },
-      })
-      return response.status === 200
-    } catch {
-      return false
-    }
-  }
-
-  if (await existsAt(`database/${SNAPSHOT_COMMIT_FILE}`)) return 'snapshot'
-  if (await existsAt('database/manifest.json')) return 'legacy'
-  return 'none'
-}
 
 async function getJsonAt(baseUrl: string, path: string): Promise<string | null> {
   const ctx = getWebdavContext()
@@ -619,10 +603,6 @@ async function uploadManifest(manifest: Manifest, dir: 'database' | 'sync'): Pro
   return webdavPut(`${dir}/manifest.json`, manifestJson(manifest), 'application/json')
 }
 
-async function downloadManifest(dir: 'database' | 'sync'): Promise<Manifest | null> {
-  return webdavGetJson<Manifest>(`${dir}/manifest.json`)
-}
-
 async function uploadSnapshotCommit(
   manifest: Manifest,
   dir: 'database' | 'sync',
@@ -655,14 +635,18 @@ function parseManifest(raw: string, label: string): Manifest {
   }
 }
 
-async function parseSnapshotCommitAt(baseUrl: string, dir: 'database' | 'sync'): Promise<SnapshotCommit | null> {
-  const commitRaw = await getJsonAt(baseUrl, `${dir}/${SNAPSHOT_COMMIT_FILE}`)
-  if (!commitRaw) return null
-  try {
-    return JSON.parse(commitRaw) as SnapshotCommit
-  } catch {
-    throw new Error(dir === 'database' ? '完整快照提交信息不一致' : 'sync 提交信息不一致')
+// Only a confirmed 404 permits fallback to an older directory or initialization.
+async function readMetadata(baseUrl: string, path: string): Promise<string | null> {
+  const response = await window.electronAPI.webdav.request({
+    url: `${baseUrl}/${path}`,
+    method: 'GET',
+    headers: { Authorization: `Basic ${getWebdavContext().auth}` },
+  })
+  if (response.status === 404 && !response.error) return null
+  if (response.status !== 200 || response.error || !response.data) {
+    throw new Error(`无法读取 ${path}（${response.error || response.status || '网络错误'}）`)
   }
+  return response.data
 }
 
 function snapshotCommitError(): Error {
@@ -757,7 +741,7 @@ export function resolveManifestRecord(
 async function resolveManifestAt(baseUrl: string, dir: 'database' | 'sync'): Promise<ResolvedManifest | null> {
   if (dir === 'database') {
     // Read commit first so a stale root manifest can never shadow a committed snapshot.
-    const commitRaw = await getJsonAt(baseUrl, `database/${SNAPSHOT_COMMIT_FILE}`)
+    const commitRaw = await readMetadata(baseUrl, `database/${SNAPSHOT_COMMIT_FILE}`)
     if (commitRaw) {
       let commit: SnapshotCommit
       try {
@@ -786,18 +770,21 @@ async function resolveManifestAt(baseUrl: string, dir: 'database' | 'sync'): Pro
       return resolveManifestRecord('database', null, commit, snapshot)
     }
 
-    const rootRaw = await getJsonAt(baseUrl, 'database/manifest.json')
+    const rootRaw = await readMetadata(baseUrl, 'database/manifest.json')
     const root = rootRaw
       ? { manifest: parseManifest(rootRaw, 'database/manifest.json'), raw: rootRaw }
       : null
     return resolveManifestRecord('database', root, null, null)
   }
 
-  const rootRaw = await getJsonAt(baseUrl, 'sync/manifest.json')
+  const rootRaw = await readMetadata(baseUrl, 'sync/manifest.json')
   const root = rootRaw
     ? { manifest: parseManifest(rootRaw, 'sync/manifest.json'), raw: rootRaw }
     : null
-  const commit = await parseSnapshotCommitAt(baseUrl, 'sync')
+  if (root && !root.manifest.generationId) return resolveManifestRecord(dir, root, null, null)
+  const commitRaw = await readMetadata(baseUrl, `sync/${SNAPSHOT_COMMIT_FILE}`)
+  const commit: SnapshotCommit | null = commitRaw ? JSON.parse(commitRaw) : null
+  if (commitRaw && !commit?.snapshotPrefix) throw new Error('sync 提交信息不一致')
   let snapshot: { manifest: Manifest; raw: string; sha256: string } | null = null
   if (commit?.snapshotPrefix) {
     const snapshotRaw = await getJsonAt(
@@ -819,13 +806,13 @@ async function resolveManifestAt(baseUrl: string, dir: 'database' | 'sync'): Pro
   return resolveManifestRecord(dir, root, commit, snapshot)
 }
 
-async function downloadRemoteSyncEntities(): Promise<Partial<SyncEntityPayloads>> {
+async function downloadRemoteSyncEntities(local: SyncEntityPayloads, baseline?: ResolvedManifest) {
   const base = getWebdavContext().baseUrl
-  const resolved = await resolveManifestAt(base, 'sync')
+  const resolved = baseline ?? await resolveManifestAt(base, 'sync')
   if (!resolved) throw new Error('远程没有增量同步数据')
   const { manifest: remoteManifest, dataPrefix } = resolved
 
-  const entities: Partial<SyncEntityPayloads> = {}
+  const entities = {} as SyncEntityPayloads
   for (const entity of ENTITY_TYPES) {
     const fileName = `${entity}.json`
     const expected = remoteManifest.files[fileName]
@@ -837,11 +824,11 @@ async function downloadRemoteSyncEntities(): Promise<Partial<SyncEntityPayloads>
       throw new Error(`sync/${fileName} SHA-256 校验失败`)
     }
     const remoteData = parseEntityArrayJson(remoteText, `sync/${fileName}`)
-    ;(entities as any)[entity] = entity === 'books'
+    entities[entity] = entity === 'books'
       ? remoteData.map(book => normalizeBookMetadata(book))
       : remoteData
   }
-  return entities
+  return remapRemoteSyncEntityIds(local, await canonicalizeSyncEntities(entities))
 }
 
 function findChangedFiles(local: Manifest, remote: Manifest): string[] {
@@ -962,25 +949,17 @@ export async function fullRestoreV8(
 
     // Check if v8 JSON format exists at configured subdir
     let base = getWebdavContext().baseUrl
-    let availability = await detectFullSnapshotAt(base)
-    if (availability === 'none') {
-      // Fallback: old code uploaded to root/PacilRead (without webdavDir)
+    let resolvedManifest = await resolveManifestAt(base, 'database')
+    if (!resolvedManifest) {
+      // Only fall back to the legacy directory when both metadata files were absent.
       const rootBase = `${getWebdavContext().url.replace(/\/+$/, '')}/PacilRead`
       if (rootBase !== base) {
         onProgress?.('子目录未找到 v8 数据，尝试根目录 PacilRead...')
-        availability = await detectFullSnapshotAt(rootBase)
-        if (availability !== 'none') {
-          // Use root-level base for all subsequent downloads
-          base = rootBase
-        }
+        base = rootBase
+        resolvedManifest = await resolveManifestAt(base, 'database')
       }
     }
-    if (availability === 'none') {
-      return { success: false, error: '远程没有 v8 JSON 格式数据，请尝试旧格式恢复' }
-    }
-
-    const resolvedManifest = await resolveManifestAt(base, 'database')
-    if (!resolvedManifest) return { success: false, error: '远程 manifest.json 无法读取' }
+    if (!resolvedManifest) return { success: false, error: '远程没有 v8 JSON 格式数据，请尝试旧格式恢复' }
     const { manifest, dataPrefix, mode, manifestSource } = resolvedManifest
     console.info(`[FullRestore] mode=${mode}`)
     console.info(`[FullRestore] generationId=${manifest.generationId || '(legacy)'}`)
@@ -1021,6 +1000,7 @@ export async function fullRestoreV8(
     await collectLegacySettings('sync/settings.json')
 
     onProgress?.('正在应用数据...')
+    Object.assign(entities, await canonicalizeSyncEntities(entities as SyncEntityPayloads))
     await dataStore.replaceAllEntities(entities as any)
     dataStore.dataLoaded.value = true
 
@@ -1069,18 +1049,19 @@ export async function incrementalBackupV8(
     const localEntities = buildSyncEntities(dataStore)
 
     onProgress?.('正在下载远程清单...')
-    const remoteManifest = await downloadManifest('sync')
+    const baseline = await resolveManifestAt(getWebdavContext().baseUrl, 'sync')
+    const remoteManifest = baseline?.manifest
     let entities = localEntities
 
-    if (remoteManifest) {
+    if (baseline) {
       onProgress?.('正在保留其他设备的云端独有数据...')
-      const remoteEntities = remapRemoteSyncEntityIds(localEntities, await downloadRemoteSyncEntities())
+      const remoteEntities = await downloadRemoteSyncEntities(localEntities, baseline)
       const preview = buildSyncDiffPreview(localEntities, remoteEntities)
       const preserveResolutions: SyncResolutionMap = {}
       for (const item of preview.items) {
-        if (item.status === 'conflict') preserveResolutions[item.id] = 'local'
+        if (item.status === 'conflict' && item.entity !== 'readingStats') preserveResolutions[item.id] = 'local'
       }
-      entities = applySyncDiffResolution(localEntities, remoteEntities, preserveResolutions)
+      entities = await canonicalizeSyncEntities(applySyncDiffResolution(localEntities, remoteEntities, preserveResolutions))
     }
 
     onProgress?.('正在生成本地清单...')
@@ -1091,7 +1072,15 @@ export async function incrementalBackupV8(
     }
 
     if (!remoteManifest) {
-      // First time - do full upload to sync/
+      // Missing metadata may also mean a partial upload. Only resume when
+      // every existing file is identical to what we are about to publish.
+      const base = getWebdavContext().baseUrl
+      for (const entity of ENTITY_TYPES) {
+        const existing = await readMetadata(base, `sync/${entity}.json`)
+        if (existing !== null && existing !== entityJson(entities, entity)) {
+          throw new Error(`远端缺少同步清单，但仍有不同的 ${entity}.json，已停止覆盖`)
+        }
+      }
       onProgress?.('首次同步，上传全部文件...')
       for (const entity of ENTITY_TYPES) {
         onProgress?.(`正在上传 ${entity}.json...`)
@@ -1105,7 +1094,10 @@ export async function incrementalBackupV8(
       await cleanupLegacySettingsFiles()
     } else {
       // Find changed files
-      const changed = findChangedFiles(localManifest, remoteManifest)
+      // After switching away from a snapshot, the new root manifest must
+      // reference a complete set of files even if the old root was missing.
+      const diff = findChangedFiles(localManifest, remoteManifest)
+      const changed = baseline?.mode === 'snapshot' && diff.length ? Object.keys(localManifest.files) : diff
 
       for (const fileName of changed) {
         const entity = fileName.replace('.json', '')
@@ -1152,14 +1144,17 @@ export async function incrementalRestoreV8(
     const desktopSettingsFallback: Record<string, string> = {}
 
     onProgress?.('正在下载远程清单...')
-    const remoteManifest = await downloadManifest('sync')
-    if (!remoteManifest) {
-      return { success: false, mergedFiles: [], error: '远程没有增量同步数据' }
-    }
-
+    const baseline = await resolveManifestAt(getWebdavContext().baseUrl, 'sync')
+    if (!baseline) throw new Error('远程没有增量同步数据')
     const localEntities = buildSyncEntities(dataStore)
-    const remoteEntities = remapRemoteSyncEntityIds(localEntities, await downloadRemoteSyncEntities())
-    const mergedEntities = applySyncDiffResolution(localEntities, remoteEntities, {})
+    const remoteEntities = await downloadRemoteSyncEntities(localEntities, baseline)
+    const mergedEntities = await canonicalizeSyncEntities(applySyncDiffResolution(localEntities, remoteEntities, {}))
+    const identityEntitiesChanged = (['books', 'bookmarks', 'readingStats'] as const).some(
+      entity => entityJson(localEntities, entity) !== entityJson(mergedEntities, entity),
+    )
+    if (identityEntitiesChanged) {
+      await window.electronAPI.data.backupIdentityMigration()
+    }
     for (const entity of ENTITY_TYPES) {
       const fileName = `${entity}.json`
       if (entityJson(localEntities, entity) === entityJson(mergedEntities, entity)) continue
@@ -1183,7 +1178,8 @@ export async function incrementalRestoreV8(
         dataStore.books.value,
         onProgress,
         undefined,
-        remoteManifest.assets || {},
+        baseline.manifest.assets || {},
+        baseline.dataPrefix,
       )
       coversDownloaded.forEach(f => mergedFiles.push(`covers/${f}`))
     }

@@ -172,6 +172,7 @@ assert.deepEqual(
 )
 
 const v8Requests = []
+const identityMigrationEvents = []
 const diskEntities = {
   books: [{ id: 1, title: 'Loaded book', author: 'Test', sourceFile: null, coverFile: null }],
   chapters: [{
@@ -198,6 +199,8 @@ globalThis.__logicTestWindow = {
   electronAPI: {
     data: {
       readEntity: async (entity) => diskEntities[entity],
+      writeEntity: async (entity, data) => { identityMigrationEvents.push(`write:${entity}`); diskEntities[entity] = data },
+      backupIdentityMigration: async () => { identityMigrationEvents.push('backup'); return resolve(tmpdir(), 'identity-migration-test') },
     },
     app: {
       getPath: async () => tmpdir(),
@@ -284,6 +287,7 @@ v8Store.dataLoaded.value = false
 const v8Progress = []
 const v8BackupResult = await v8Sync.fullBackupV8((message) => v8Progress.push(message))
 assert.equal(v8BackupResult.success, true)
+assert.equal(identityMigrationEvents[0], 'backup')
 assert.equal(v8Progress[0], '正在加载本地数据...')
 assert.equal(v8Store.dataLoaded.value, true)
 const uploadedBooksJson = v8Requests.find((request) => (
@@ -499,6 +503,38 @@ const readingProgress = loadTsModule('src/utils/readingProgress.ts')
 assert.deepEqual(plain(readingProgress.restoreReadingPosition(628, 'char')), { pageIndex: 0, charOffset: 628 })
 assert.deepEqual(plain(readingProgress.restoreReadingPosition(5, undefined)), { pageIndex: 5, charOffset: null })
 
+const bookIdentity = loadTsModule('src/utils/bookIdentity.ts')
+const canonicalThreeBody = 'e7e6091acb0cc44ca4cd526302d4150c0950accc864b1bc7962249c731d93b29'
+const oldThreeBody = 'f430d8053b26af0addcc37200dabb798f426276b5aed0566e319c262e0a05354'
+assert.equal(await bookIdentity.canonicalBookIdentity(oldThreeBody, '三体', '刘慈欣'), canonicalThreeBody)
+assert.equal(await bookIdentity.canonicalBookIdentity('', '\u00a0三\u3000体\u202f', '\ufeff刘\u00a0慈欣\u3000'), 'e5b4c9e9299edbfcb3132be5df5087d2bb72c19b97f8a4143b19063030efe738')
+assert.equal(await bookIdentity.canonicalBookIdentity('06d5ecf6a3c412249ced042ba440e5f8c6109eb5a452dd95d515a875c0ccba40', '\u00a0三\u3000体\u202f', '\ufeff刘\u00a0慈欣\u3000'), 'e5b4c9e9299edbfcb3132be5df5087d2bb72c19b97f8a4143b19063030efe738')
+assert.equal(await bookIdentity.canonicalBookIdentity('', 'İSTANBUL', 'MÜLLER'), 'd87f5109670247323053d28d7affcaf33b4d364efe287d4d7fc9f86e73ada5e1')
+const aliasedStats = await bookIdentity.canonicalizeStats([
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: oldThreeBody, bookTitle: '三体', bookAuthor: '刘慈欣', durationSeconds: 120, charCount: 50, updatedAt: 1 },
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: canonicalThreeBody, bookTitle: '三体', bookAuthor: '刘慈欣', durationSeconds: 120, charCount: 50, updatedAt: 2 },
+])
+assert.equal(aliasedStats.length, 1)
+assert.equal(aliasedStats[0].durationSeconds, 120)
+const canonicalRemoteBook = (await bookIdentity.canonicalizeBooks([
+  { id: 17, title: '三体', author: '刘慈欣', readingStatsKey: oldThreeBody },
+]))[0]
+assert.equal(canonicalRemoteBook.readingStatsKey, canonicalThreeBody)
+const upperBoundOlderHigher = bookIdentity.mergeReadingStatUpperBound(
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: canonicalThreeBody, bookTitle: '三体', bookAuthor: '刘慈欣', durationSeconds: 120, charCount: 50, updatedAt: 20 },
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: canonicalThreeBody, bookTitle: '旧标题', bookAuthor: '刘慈欣', durationSeconds: 180, charCount: 90, updatedAt: 10 },
+)
+assert.equal(upperBoundOlderHigher.changed, true)
+assert.equal(upperBoundOlderHigher.merged.bookTitle, '三体')
+assert.equal(upperBoundOlderHigher.merged.durationSeconds, 180)
+assert.equal(upperBoundOlderHigher.merged.charCount, 90)
+assert.equal(upperBoundOlderHigher.merged.updatedAt, 20)
+const upperBoundUnchanged = bookIdentity.mergeReadingStatUpperBound(
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: canonicalThreeBody, bookTitle: '三体', bookAuthor: '刘慈欣', durationSeconds: 180, charCount: 90, updatedAt: 20 },
+  { date: '2026-09-26', sourceDeviceId: 'phone', bookIdentity: canonicalThreeBody, bookTitle: '三体', bookAuthor: '刘慈欣', durationSeconds: 120, charCount: 50, updatedAt: 10 },
+)
+assert.equal(upperBoundUnchanged.changed, false)
+
 const syncDiff = loadTsModule('src/utils/syncDiff.ts')
 const diffPreview = syncDiff.buildSyncDiffPreview({
   books: [
@@ -559,6 +595,127 @@ const sameBookRemap = syncDiff.remapRemoteSyncEntityIds({
 assert.equal(sameBookRemap.books[0].id, 3)
 assert.equal(sameBookRemap.chapters[0].bookId, 3)
 assert.equal(sameBookRemap.chapters[0].id, 30)
+
+{
+  const copies = [1, 2].map(id => ({
+    ...canonicalRemoteBook, id, sourceFile: id + '.txt', contentSha256: String(id).repeat(64),
+  }))
+  const library = books => ({
+    books,
+    chapters: books.map(({ id }) => ({ id, bookId: id, orderIndex: 0 })),
+    bookmarks: books.map(({ id, sourceFile }) => ({ id, bookId: id, uuid: sourceFile })),
+    rules: books.map(({ id }) => ({ id, bookId: id, scope: 'book', pattern: 'test' })),
+  })
+  const local = library(copies)
+  const remote = library([{ ...copies[1], id: 10 }, { ...copies[0], id: 20 }])
+  const mapped = syncDiff.remapRemoteSyncEntityIds(local, remote)
+  for (const entity of ['chapters', 'bookmarks', 'rules']) {
+    assert.deepEqual(plain(mapped[entity].map(row => row.bookId)), [2, 1])
+  }
+  for (const [base, incoming] of [[local, {}], [local, mapped], [{}, syncDiff.remapRemoteSyncEntityIds({}, remote)]]) {
+    const preview = syncDiff.buildSyncDiffPreview(base, incoming)
+    assert.equal(new Set(preview.items.filter(i => i.entity === 'books').map(i => i.id)).size, 2)
+    const result = syncDiff.applySyncDiffResolution(base, incoming, {})
+    assert.equal(result.books.length, 2)
+    for (const entity of ['chapters', 'bookmarks', 'rules']) {
+      assert.deepEqual(plain(result[entity].map(row => row.bookId)), plain(result.books.map(b => b.id)))
+    }
+  }
+  const first = library([copies[0]])
+  const second = library([{ ...copies[1], id: 1 }])
+  const combined = syncDiff.applySyncDiffResolution(first, syncDiff.remapRemoteSyncEntityIds(first, second), {})
+  assert.equal(combined.books.length, 2)
+  assert.equal(combined.chapters.length, 2)
+  const identical = library(copies.map(book => ({ ...book, contentSha256: copies[0].contentSha256 })))
+  assert.equal(syncDiff.applySyncDiffResolution(identical, {}, {}).books.length, 2)
+  const reversed = library(identical.books.slice().reverse().map((book, i) => ({ ...book, id: i + 1 })))
+  const repeated = syncDiff.remapRemoteSyncEntityIds(identical, reversed)
+  assert.deepEqual(plain(repeated.books.map(book => book.id)), [2, 1])
+  assert.equal(syncDiff.applySyncDiffResolution(identical, repeated, {}).books.length, 2)
+  const legacy = library(copies.map(({ contentSha256, ...book }) => book))
+  assert.equal(syncDiff.applySyncDiffResolution(legacy, {}, {}).books.length, 2)
+  const dropped = syncDiff.buildSyncDiffPreview(local, {}).items.find(i => i.entity === 'books')
+  assert.throws(() => syncDiff.applySyncDiffResolution(local, {}, { [dropped.id]: 'remote' }), /未保留/)
+  assert.throws(() => syncDiff.remapRemoteSyncEntityIds({}, { books: [copies[0], copies[0]] }), /重复/)
+
+  const localRow = { ...aliasedStats[0], durationSeconds: 60, charCount: 1200, updatedAt: 10 }
+  const cloudRow = { ...localRow, durationSeconds: 180, charCount: 1100, updatedAt: 20 }
+  const expected = { ...cloudRow, charCount: 1200 }
+  const left = { readingStats: [localRow] }
+  const right = { readingStats: [cloudRow] }
+  const statId = syncDiff.buildSyncDiffPreview(left, right).items[0].id
+  for (const [choice, row] of [['merge', expected], ['local', localRow], ['remote', cloudRow]]) {
+    assert.deepEqual(plain(syncDiff.applySyncDiffResolution(left, right, { [statId]: choice }).readingStats), [row])
+  }
+  assert.deepEqual(plain(syncDiff.applySyncDiffResolution(right, left, {}).readingStats), [expected])
+  assert.deepEqual(plain(syncDiff.applySyncDiffResolution(left, {
+    readingStats: [{ ...cloudRow, charCount: undefined }],
+  }, {}).readingStats), [expected])
+  assert.equal(syncDiff.applySyncDiffResolution(left, {
+    readingStats: [{ ...cloudRow, sourceDeviceId: 'desktop' }, { ...cloudRow, date: '2026-09-27' }],
+  }, {}).readingStats.length, 3)
+
+  // Exercise the actual WebDAV backup and restore entry points without touching a server.
+  const dav = globalThis.__logicTestWindow.electronAPI.webdav
+  const previous = dav.request
+  const files = new Map()
+  const puts = []
+  v8Store.settingsMap.value = diskEntities.settings
+  v8Store.books.value = diskEntities.books = []
+  v8Store.chapters.value = diskEntities.chapters = []
+  v8Store.readingStats.value = [{ ...cloudRow, bookIdentity: oldThreeBody }]
+  dav.request = async ({ method, url, body }) => {
+    const path = new URL(url).pathname.split('/Books/').pop()
+    if (method === 'GET') return files.has(path) ? { status: 200, data: files.get(path) } : { status: 404 }
+    if (method === 'PUT') { puts.push(path); files.set(path, body) }
+    return { status: 201 }
+  }
+  const initial = await v8Sync.incrementalBackupV8()
+  assert.equal(initial.success, true, initial.error)
+  v8Store.readingStats.value = [localRow]
+  const backup = await v8Sync.incrementalBackupV8()
+  assert.equal(backup.success, true, backup.error)
+  assert.deepEqual(JSON.parse(files.get('sync/readingStats.json')), [expected])
+  const restore = await v8Sync.incrementalRestoreV8()
+  assert.equal(restore.success, true, restore.error)
+  assert.deepEqual(plain(v8Store.readingStats.value), [expected])
+  puts.length = 0
+  assert.equal((await v8Sync.incrementalBackupV8()).success, true)
+  assert.deepEqual(puts, [])
+  const normalRequest = dav.request
+  for (const response of [{ status: 503 }, { status: 200, data: '{' }, { error: 'timeout' }]) {
+    dav.request = async req => req.url.endsWith('/sync/manifest.json') && req.method === 'GET'
+      ? response : normalRequest(req)
+    assert.equal((await v8Sync.incrementalBackupV8()).success, false)
+    assert.deepEqual(puts, [])
+  }
+  dav.request = async req => req.url.endsWith('/database/commit.json')
+    ? { status: 503 } : normalRequest(req)
+  assert.match((await v8Sync.fullRestoreV8()).error, /503/)
+  dav.request = normalRequest
+  files.delete('sync/manifest.json')
+  files.set('sync/books.json', JSON.stringify(copies))
+  assert.match((await v8Sync.incrementalBackupV8()).error, /停止覆盖/)
+  assert.deepEqual(puts, [])
+  files.clear()
+  // A full backup may have committed successfully before publishing its root mirrors.
+  for (const { method, url, body } of v8Requests) {
+    if (method !== 'PUT') continue
+    const path = new URL(url).pathname.split('/Books/').pop()
+    if (path.startsWith('snapshots/') || path === 'sync/commit.json') files.set(path, body)
+  }
+  const fromSnapshot = await v8Sync.incrementalBackupV8()
+  assert.equal(fromSnapshot.success, true, fromSnapshot.error)
+  assert.equal(JSON.parse(files.get('sync/books.json'))[0].title, 'Loaded book')
+  assert.deepEqual(JSON.parse(files.get('sync/readingStats.json')), [expected])
+  assert.equal((await v8Sync.previewSyncDiff()).success, true)
+  v8Store.readingStats.value = [{ ...localRow, charCount: 1500 }]
+  const applied = await v8Sync.applySyncResolution({ [statId]: 'merge' })
+  assert.equal(applied.success, true, applied.error)
+  assert.deepEqual(plain(v8Store.readingStats.value), [{ ...expected, charCount: 1500 }])
+  assert.deepEqual(JSON.parse(files.get('sync/readingStats.json')), plain(v8Store.readingStats.value))
+  dav.request = previous
+}
 
 const readingInsights = loadTsModule('src/utils/readingInsights.ts')
 const insightRows = [
@@ -837,5 +994,374 @@ assert.equal(chapters[2].title, '第二章 继续')
 const htmlEscapedChapters = parsers.splitTextIntoChapters('第一章：开始\n<script>alert(1)</script>\nA & B < C')
 assert.equal(htmlEscapedChapters[0].body.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), true)
 assert.equal(htmlEscapedChapters[0].body.includes('A &amp; B &lt; C'), true)
+
+const uiMode = loadTsModule('src/utils/uiMode.ts')
+assert.equal(uiMode.normalizeAppUiMode('modern'), 'modern')
+assert.equal(uiMode.normalizeAppUiMode('classic'), 'classic')
+assert.equal(uiMode.normalizeAppUiMode('other'), null)
+
+assert.deepEqual(plain(uiMode.resolveInitialUiMode({})), {
+  uiMode: 'modern',
+  migratedFromLegacy: false,
+  showModernPrompt: false,
+  needsPersist: true,
+})
+assert.deepEqual(plain(uiMode.resolveInitialUiMode({
+  readingStatsDeviceId: 'dev-1',
+  viewMode: 'grid',
+})), {
+  uiMode: 'classic',
+  migratedFromLegacy: true,
+  showModernPrompt: true,
+  needsPersist: true,
+})
+assert.deepEqual(plain(uiMode.resolveInitialUiMode({
+  app_ui_mode: 'classic',
+  app_ui_mode_migrated_from_legacy: 'true',
+  app_modern_ui_prompt_dismissed: 'true',
+})), {
+  uiMode: 'classic',
+  migratedFromLegacy: true,
+  showModernPrompt: false,
+  needsPersist: false,
+})
+assert.deepEqual(plain(uiMode.resolveInitialUiMode({
+  app_ui_mode: 'modern',
+  app_ui_mode_migrated_from_legacy: 'true',
+  app_modern_ui_prompt_dismissed: 'true',
+})), {
+  uiMode: 'modern',
+  migratedFromLegacy: true,
+  showModernPrompt: false,
+  needsPersist: false,
+})
+assert.deepEqual(plain(uiMode.resolveInitialUiMode({
+  app_ui_mode: 'classic',
+  app_ui_mode_migrated_from_legacy: 'false',
+})), {
+  uiMode: 'classic',
+  migratedFromLegacy: false,
+  showModernPrompt: false,
+  needsPersist: false,
+})
+
+const appThemeConfig = loadTsModule('src/utils/appThemeConfig.ts')
+assert.equal(appThemeConfig.parseColorHex('#1b61c9'), 0x1b61c9)
+assert.equal(appThemeConfig.parseColorHex('FF00897B'), 0x00897b)
+assert.equal(appThemeConfig.parseColorHex('not-a-color'), null)
+assert.equal(appThemeConfig.formatColorHex(0x00897b), '#00897B')
+const signedArgb = appThemeConfig.rgbToArgbInt32(0x1b61c9)
+assert.equal(signedArgb < 0, true)
+assert.equal(appThemeConfig.parseColorAny(signedArgb), 0x1b61c9)
+assert.equal(appThemeConfig.parseColorAny('#D97706'), 0xd97706)
+
+const exportedPreset = appThemeConfig.exportStandalonePresetJson({
+  id: 'preset-1',
+  name: '青碧方案',
+  updatedAt: 1700000000000,
+  config: {
+    basePresetId: 'yunbai',
+    classicPaletteLocked: false,
+    pureBlack: false,
+    primarySeedColor: 0x00897b,
+    schemeVariant: 'vibrant',
+    customSwatches: [0x00897b, 0xd97706],
+  },
+})
+const importedPreset = appThemeConfig.importPresetFromJson(exportedPreset)
+assert.equal(importedPreset.name, '青碧方案')
+assert.equal(importedPreset.config.primarySeedColor, 0x00897b)
+assert.equal(importedPreset.config.schemeVariant, 'vibrant')
+assert.equal(importedPreset.config.classicPaletteLocked, false)
+assert.deepEqual(plain(importedPreset.config.customSwatches), [0x00897b, 0xd97706])
+
+const bareImported = appThemeConfig.importPresetFromJson(JSON.stringify({
+  primarySeedColor: -2525434, // 0xFFD97706 signed 32-bit ARGB from Android
+  schemeVariant: 'tonal',
+  classicPaletteLocked: false,
+  pureBlack: true,
+}), '安卓导入')
+assert.equal(bareImported.name, '安卓导入')
+assert.equal(bareImported.config.primarySeedColor, 0xd97706)
+assert.equal(bareImported.config.pureBlack, true)
+assert.throws(() => appThemeConfig.importPresetFromJson('{bad json'), /无法解析 JSON/)
+assert.throws(() => appThemeConfig.importPresetFromJson(JSON.stringify({ format: 'other', version: 1 })), /不支持/)
+
+const dynamicPalette = loadTsModule('src/utils/dynamicPalette.ts')
+assert.equal(dynamicPalette.resolveDynamicPalette({
+  config: appThemeConfig.defaultAppThemeConfig(),
+  isDark: false,
+  darkStyle: 'yemu',
+}), null)
+
+for (const variant of appThemeConfig.APP_COLOR_SCHEME_VARIANTS.map(v => v.value)) {
+  for (const mode of [
+    { isDark: false, pureBlack: false },
+    { isDark: true, pureBlack: false },
+    { isDark: true, pureBlack: true },
+  ]) {
+    const palette = dynamicPalette.generateDynamicPalette({
+      seed: 0x00897b,
+      variant,
+      isDark: mode.isDark,
+      pureBlack: mode.pureBlack,
+    })
+    assert.equal(dynamicPalette.contrastRatio(palette.text, palette.surface) >= 7.0, true, `${variant} ${mode.isDark} text contrast`)
+    assert.equal(dynamicPalette.contrastRatio(palette.secondaryText, palette.surface) >= 4.5, true, `${variant} ${mode.isDark} secondary contrast`)
+    assert.equal(dynamicPalette.contrastRatio(palette.accent, palette.surface) >= 3.4, true, `${variant} ${mode.isDark} accent contrast`)
+    if (mode.isDark && mode.pureBlack) {
+      assert.equal(palette.background, 0x000000)
+    }
+  }
+}
+
+assert.equal(dynamicPalette.extractSeedFromReaderPalette(0xcce8cf, 0x2a4b2a) !== appThemeConfig.DEFAULT_SEED_COLOR, true)
+assert.equal(dynamicPalette.extractSeedFromReaderPalette(0xffffff, 0x111111), appThemeConfig.DEFAULT_SEED_COLOR)
+
+// Stage 1B bookshelf alignment tests
+assert.equal(
+  bookshelfManagement.matchesBookshelfFilters(
+    { title: '沙丘', author: '弗兰克·赫伯特', tags: ['科幻', '太空歌剧'], series: '沙丘系列', readingStatus: 'reading' },
+    { query: '太空歌剧' },
+  ),
+  true,
+)
+assert.equal(
+  bookshelfManagement.matchesBookshelfFilters(
+    { title: '沙丘', author: '弗兰克·赫伯特', tags: ['科幻', '太空歌剧'], series: '沙丘系列', readingStatus: 'reading' },
+    { tags: ['科幻', '太空歌剧'], tagMatchMode: 'all' },
+  ),
+  true,
+)
+assert.equal(
+  bookshelfManagement.matchesBookshelfFilters(
+    { title: '沙丘', author: '弗兰克·赫伯特', tags: ['科幻'], series: '沙丘系列', readingStatus: 'reading' },
+    { tags: ['科幻', '太空歌剧'], tagMatchMode: 'all' },
+  ),
+  false,
+)
+assert.equal(
+  bookshelfManagement.matchesBookshelfFilters(
+    { title: '沙丘', author: '弗兰克·赫伯特', tags: ['科幻'], series: '沙丘系列', readingStatus: 'reading' },
+    { tags: ['科幻', '太空歌剧'], tagMatchMode: 'any' },
+  ),
+  true,
+)
+assert.deepEqual(
+  plain(bookshelfManagement.collectTagCounts([
+    { tags: ['科幻', '长篇', '科幻'] },
+    { tags: ['科幻', '历史'] },
+    { tags: ['历史'] },
+  ])),
+  [
+    { tag: '科幻', count: 2 },
+    { tag: '历史', count: 2 },
+    { tag: '长篇', count: 1 },
+  ],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.collectSeriesCounts([
+    { series: '地球往事' },
+    { series: '地球往事' },
+    { series: '' },
+    { series: '凡人流' },
+  ])),
+  [
+    { series: '地球往事', count: 2 },
+    { series: '凡人流', count: 1 },
+  ],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.extractFolderTags(['  科幻  ', '.hidden', '赛博   朋克', '科幻', '这是一个超过二十四个字符的超级长目录名称测试一下截断'])),
+  ['科幻', '赛博 朋克', '这是一个超过二十四个字符的超级长目录名称测试一下'],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.extractFolderTags(['D:\\Books\\科幻\\经典\\.hidden\\赛博 朋克'])),
+  ['Books', '科幻', '经典', '赛博 朋克'],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.extractFolderTags(['科幻\\经典', '.git\\sub'])),
+  ['科幻', '经典', 'sub'],
+)
+assert.equal(bookshelfManagement.toggleTagInCommaString('科幻, 历史', '长篇'), '科幻, 历史, 长篇')
+assert.equal(bookshelfManagement.toggleTagInCommaString('科幻, 历史', '科幻'), '历史')
+assert.equal(bookshelfManagement.clearSpecificSeriesFromValue('地球往事', ['凡人流', '地球往事']), true)
+assert.equal(bookshelfManagement.clearSpecificSeriesFromValue('沙丘', ['凡人流', '地球往事']), false)
+
+// Phase 4 M6 tests: sorting, format badge, failed import retry, filter defaults & glass material helpers
+const sortSample = [
+  { title: '乙书', pinned: false, lastReadAt: 200, progressIndex: 1, chapterCount: 10, readingStatus: 'reading' },
+  { title: '丙书', pinned: true, lastReadAt: 50, progressIndex: 0, chapterCount: 10, readingStatus: 'unread' },
+  { title: '甲书', pinned: false, lastReadAt: 100, progressIndex: 8, chapterCount: 10, readingStatus: 'reading' },
+  { title: '丁书', pinned: false, lastReadAt: 150, progressIndex: 2, chapterCount: 10, readingStatus: 'finished' },
+]
+assert.deepEqual(
+  plain(bookshelfManagement.sortBookshelfBooks(sortSample, 'recent').map(b => b.title)),
+  ['丙书', '乙书', '丁书', '甲书'],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.sortBookshelfBooks(sortSample, 'title').map(b => b.title)),
+  ['丙书', '丁书', '甲书', '乙书'],
+)
+assert.deepEqual(
+  plain(bookshelfManagement.sortBookshelfBooks(sortSample, 'progress').map(b => b.title)),
+  ['丙书', '丁书', '甲书', '乙书'],
+)
+assert.equal(bookshelfManagement.normalizeBookshelfSortOrder('unknown'), 'recent')
+assert.equal(bookshelfManagement.normalizeBookshelfSortOrder('progress'), 'progress')
+
+assert.equal(bookshelfManagement.getBookFormatBadge('/Users/demo/books/novel.epub'), 'EPUB')
+assert.equal(bookshelfManagement.getBookFormatBadge('C:\\Books\\Story.TXT'), 'TXT')
+assert.equal(bookshelfManagement.getBookFormatBadge('/tmp/paper.Pdf'), 'PDF')
+assert.equal(bookshelfManagement.getBookFormatBadge('/tmp/noext'), '')
+assert.equal(bookshelfManagement.getBookFormatBadge(null), '')
+
+assert.deepEqual(
+  plain(bookshelfManagement.collectFailedImportPaths([
+    { filePath: '/a.txt', fileName: 'a.txt', status: 'imported' },
+    { filePath: '/b.epub', fileName: 'b.epub', status: 'failed', reason: 'bad zip' },
+    { filePath: '/c.txt', fileName: 'c.txt', status: 'skipped' },
+    { filePath: '/b.epub', fileName: 'b.epub', status: 'failed', reason: 'bad zip' },
+    { filePath: '/d.pdf', fileName: 'd.pdf', status: 'failed', reason: 'corrupt' },
+  ])),
+  ['/b.epub', '/d.pdf'],
+)
+
+const pinTagDef = settingsSchema.SETTINGS_SCHEMA.find(def => def.key === 'bookshelf_pin_tag_filter')
+const pinSeriesDef = settingsSchema.SETTINGS_SCHEMA.find(def => def.key === 'bookshelf_pin_series_filter')
+const pinStatusDef = settingsSchema.SETTINGS_SCHEMA.find(def => def.key === 'bookshelf_pin_status_filter')
+assert.equal(settingsSchema.readSetting({}, pinTagDef), false)
+assert.equal(settingsSchema.readSetting({}, pinSeriesDef), false)
+assert.equal(settingsSchema.readSetting({}, pinStatusDef), false)
+assert.equal(settingsSchema.readSetting({ bookshelf_pin_tag_filter: 'true' }, pinTagDef), true)
+assert.equal(settingsSchema.readSetting({ bookshelf_pin_status_filter: 'true' }, pinStatusDef), true)
+
+const platformGlass = loadTsModule('src/utils/platformGlass.ts')
+assert.equal(platformGlass.normalizeWinBackgroundMaterial('mica'), 'mica')
+assert.equal(platformGlass.normalizeWinBackgroundMaterial('tabbed'), 'tabbed')
+assert.equal(platformGlass.normalizeWinBackgroundMaterial('acrylic'), 'acrylic')
+assert.equal(platformGlass.normalizeWinBackgroundMaterial('none'), 'none')
+assert.equal(platformGlass.normalizeWinBackgroundMaterial('invalid'), 'mica')
+assert.equal(platformGlass.normalizeFloatingGlassMode('liquid'), 'liquid')
+assert.equal(platformGlass.normalizeFloatingGlassMode('acrylic'), 'acrylic')
+assert.equal(platformGlass.normalizeFloatingGlassMode('off'), 'off')
+assert.equal(platformGlass.normalizeFloatingGlassMode('other'), null)
+assert.equal(platformGlass.resolveDefaultFloatingGlassMode('mac'), 'liquid')
+assert.equal(platformGlass.resolveDefaultFloatingGlassMode('darwin'), 'liquid')
+assert.equal(platformGlass.resolveDefaultFloatingGlassMode('win'), 'acrylic')
+assert.equal(platformGlass.resolveDefaultFloatingGlassMode('linux'), 'acrylic')
+
+const touchNav = loadTsModule('src/utils/touchNavigation.ts')
+// Vertical scroll with right drift -> must NOT go back
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 200,
+    startX: 200,
+    startY: 500,
+    endX: 310,
+    endY: 280,
+    durationMs: 260,
+  }),
+  false,
+)
+// Left-edge vertical scroll -> must NOT go back
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 20,
+    startX: 20,
+    startY: 500,
+    endX: 110,
+    endY: 380,
+    durationMs: 260,
+  }),
+  false,
+)
+// Blocked slider/input target -> must NOT go back
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 16,
+    startX: 16,
+    startY: 300,
+    endX: 146,
+    endY: 304,
+    durationMs: 220,
+    blockedTarget: true,
+  }),
+  false,
+)
+// Multi-touch, cancelled, and slow drag -> must NOT go back
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 18,
+    startX: 18,
+    startY: 300,
+    endX: 140,
+    endY: 306,
+    durationMs: 220,
+    multiTouch: true,
+  }),
+  false,
+)
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 18,
+    startX: 18,
+    startY: 300,
+    endX: 140,
+    endY: 306,
+    durationMs: 220,
+    cancelled: true,
+  }),
+  false,
+)
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 18,
+    startX: 18,
+    startY: 300,
+    endX: 140,
+    endY: 306,
+    durationMs: 1100,
+  }),
+  false,
+)
+// Clean left-edge horizontal swipe -> SHOULD go back
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 18,
+    startX: 18,
+    startY: 300,
+    endX: 128,
+    endY: 312,
+    durationMs: 240,
+  }),
+  true,
+)
+
+if (process.env.PACILREAD_IDENTITY_SNAPSHOT) {
+  const snapshotDir = process.env.PACILREAD_IDENTITY_SNAPSHOT
+  const snapshot = (name) => JSON.parse(readFileSync(resolve(snapshotDir, name), 'utf8'))
+  const rawBooks = snapshot('books.json')
+  const rawBookmarks = snapshot('bookmarks.json')
+  const rawStats = snapshot('readingStats.json')
+  const restoredBooks = await bookIdentity.canonicalizeBooks(rawBooks)
+  const restoredBookmarks = await bookIdentity.canonicalizeBookmarks(rawBookmarks)
+  const restoredStats = await bookIdentity.canonicalizeStats(rawStats)
+  assert.deepEqual(plain(restoredBooks.map(book => book.id)), rawBooks.map(book => book.id))
+  assert.deepEqual(plain(restoredBookmarks.map(bookmark => bookmark.id)), rawBookmarks.map(bookmark => bookmark.id))
+  assert.equal(restoredBooks.every(book => book.readingStatsKey !== ''), true)
+  const localBooks = restoredBooks.map(book => ({ ...book, id: book.id + 1000 }))
+  const remapped = syncDiff.remapRemoteSyncEntityIds(
+    { books: localBooks, chapters: [], rules: [], themes: [], bookmarks: [], readingStats: [] },
+    { books: restoredBooks, chapters: [], rules: [], themes: [], bookmarks: [], readingStats: restoredStats },
+  )
+  assert.deepEqual(plain(remapped.books.map(book => book.id)), plain(localBooks.map(book => book.id)))
+  if (restoredStats.length) {
+    const withDuplicate = await bookIdentity.canonicalizeStats([...rawStats, { ...restoredStats[0] }])
+    const total = rows => rows.reduce((sum, row) => sum + row.durationSeconds, 0)
+    assert.equal(total(withDuplicate), total(restoredStats))
+  }
+  console.log(`real snapshot metadata passed: ${rawBooks.length} books, ${rawBookmarks.length} bookmarks, ${rawStats.length} stats rows`)
+}
 
 console.log('logic tests passed')

@@ -14,10 +14,11 @@ defineEmits<{
 }>()
 
 const transitionName = computed(() => props.kind === 'small' ? 'reader-small-pop' : 'reader-large-pop')
+const transitionDuration = computed(() => props.kind === 'small' ? { enter: 280, leave: 190 } : { enter: 320, leave: 210 })
 </script>
 
 <template>
-  <Transition :name="transitionName" appear>
+  <Transition :name="transitionName" :duration="transitionDuration" appear>
     <div
       v-if="open"
       class="reader-overlay"
@@ -29,7 +30,7 @@ const transitionName = computed(() => props.kind === 'small' ? 'reader-small-pop
       <section
         class="reader-overlay-card"
         :class="`is-${kind}`"
-        :style="{ transformOrigin: origin }"
+        style="transform-origin: center bottom"
         role="dialog"
         aria-modal="true"
         @click.stop
@@ -136,46 +137,70 @@ const transitionName = computed(() => props.kind === 'small' ? 'reader-small-pop
   overflow-y: auto;
 }
 
-.reader-small-pop-enter-active,
-.reader-small-pop-leave-active,
-.reader-large-pop-enter-active,
-.reader-large-pop-leave-active {
-  transition: opacity 180ms ease;
+.reader-small-pop-enter-active .reader-overlay-backdrop {
+  transition: opacity 220ms ease-out;
+}
+
+.reader-small-pop-leave-active .reader-overlay-backdrop {
+  transition: opacity 170ms ease-in;
+}
+
+.reader-large-pop-enter-active .reader-overlay-backdrop {
+  transition: opacity 240ms ease-out;
+}
+
+.reader-large-pop-leave-active .reader-overlay-backdrop {
+  transition: opacity 180ms ease-in;
+}
+
+.reader-small-pop-enter-from .reader-overlay-backdrop,
+.reader-small-pop-leave-to .reader-overlay-backdrop,
+.reader-large-pop-enter-from .reader-overlay-backdrop,
+.reader-large-pop-leave-to .reader-overlay-backdrop {
+  opacity: 0;
+}
+
+.reader-small-pop-enter-active .reader-overlay-card,
+.reader-small-pop-leave-active .reader-overlay-card,
+.reader-large-pop-enter-active .reader-overlay-card,
+.reader-large-pop-leave-active .reader-overlay-card {
+  will-change: transform, opacity;
 }
 
 .reader-small-pop-enter-active .reader-overlay-card {
-  transition: opacity 170ms cubic-bezier(.16, 1, .3, 1), transform 170ms cubic-bezier(.16, 1, .3, 1);
+  transition: opacity 190ms ease-out, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .reader-small-pop-leave-active .reader-overlay-card {
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition: opacity 150ms ease-in, transform 190ms cubic-bezier(0.4, 0, 1, 1);
 }
 
-.reader-small-pop-enter-from,
-.reader-small-pop-leave-to,
-.reader-large-pop-enter-from,
-.reader-large-pop-leave-to {
+.reader-small-pop-enter-from .reader-overlay-card {
   opacity: 0;
+  transform: translate3d(0, 56px, 0) scale(0.95);
 }
 
-.reader-small-pop-enter-from .reader-overlay-card,
 .reader-small-pop-leave-to .reader-overlay-card {
   opacity: 0;
-  transform: scale(0.96);
+  transform: translate3d(0, 36px, 0) scale(0.96);
 }
 
 .reader-large-pop-enter-active .reader-overlay-card {
-  transition: opacity 240ms cubic-bezier(.16, 1, .3, 1), transform 240ms cubic-bezier(.16, 1, .3, 1);
+  transition: opacity 210ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .reader-large-pop-leave-active .reader-overlay-card {
-  transition: opacity 170ms ease, transform 170ms ease;
+  transition: opacity 170ms ease-in, transform 210ms cubic-bezier(0.4, 0, 1, 1);
 }
 
-.reader-large-pop-enter-from .reader-overlay-card,
+.reader-large-pop-enter-from .reader-overlay-card {
+  opacity: 0;
+  transform: translate3d(0, 72px, 0) scale(0.96);
+}
+
 .reader-large-pop-leave-to .reader-overlay-card {
   opacity: 0;
-  transform: translateY(10px) scale(0.985);
+  transform: translate3d(0, 48px, 0) scale(0.97);
 }
 
 @media (orientation: portrait), (max-width: 760px) {
@@ -201,10 +226,10 @@ const transitionName = computed(() => props.kind === 'small' ? 'reader-small-pop
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reader-small-pop-enter-active,
-  .reader-small-pop-leave-active,
-  .reader-large-pop-enter-active,
-  .reader-large-pop-leave-active,
+  .reader-small-pop-enter-active .reader-overlay-backdrop,
+  .reader-small-pop-leave-active .reader-overlay-backdrop,
+  .reader-large-pop-enter-active .reader-overlay-backdrop,
+  .reader-large-pop-leave-active .reader-overlay-backdrop,
   .reader-small-pop-enter-active .reader-overlay-card,
   .reader-small-pop-leave-active .reader-overlay-card,
   .reader-large-pop-enter-active .reader-overlay-card,

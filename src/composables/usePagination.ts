@@ -66,7 +66,7 @@ export function usePagination(opts: {
   pageCacheHit?: Ref<boolean>
   findPageForOffset?: (slices: PageSlice[] | null | undefined, offset: number) => number
   getPageCountForChapter?: (chapterIndex: number) => number | null
-  onBeforeChapterChange?: (newIndex: number) => void
+  onBeforeChapterChange?: (newIndex: number, direction?: PagingDirection) => void | Promise<unknown>
 }) {
   const currentPage = ref(0)
   const totalPages = ref(1)
@@ -84,6 +84,8 @@ export function usePagination(opts: {
   let pointerSession: PointerSession | null = null
   let clickSuppressed = false
   let lastFlipTime = 0
+  let preparingCrossChapter = false
+  let crossChapterRequestId = 0
 
   const stageWidth = () => {
     const width = opts.containerRef.value?.clientWidth || containerWidth.value || window.innerWidth
@@ -270,6 +272,8 @@ export function usePagination(opts: {
 
   const clearAnimation = () => {
     cancelFrame()
+    preparingCrossChapter = false
+    crossChapterRequestId += 1
     incomingTarget.value = null
     animationState.value = { ...IDLE_ANIMATION_STATE, mode: opts.flipMode.value }
     suppressAnim.value = false
@@ -292,10 +296,11 @@ export function usePagination(opts: {
     touchYRatio = 0.5,
     touchXRatio = direction > 0 ? 1 : 0,
     grabXRatio = 0,
+    skipBeforeHook = false,
   ) => {
     cancelFrame()
-    if (target.chapterIndex !== opts.currentChapterIndex.value) {
-      opts.onBeforeChapterChange?.(target.chapterIndex)
+    if (!skipBeforeHook && target.chapterIndex !== opts.currentChapterIndex.value) {
+      opts.onBeforeChapterChange?.(target.chapterIndex, direction)
     }
     incomingTarget.value = target
     suppressAnim.value = true
@@ -336,13 +341,14 @@ export function usePagination(opts: {
     const start = animationState.value.progress
     const mode = animationState.value.mode
     const duration = Math.max(90, Math.round(flipDurationMs(mode) * Math.max(0.2, Math.abs(end - start))))
-    const startedAt = performance.now()
+    let startedAt: number | null = null
     const easing = mode === 'simulation' ? easeInOut : easeOutCubic
 
     cancelFrame()
     animationState.value = { ...animationState.value, phase: 'settling' }
 
     const tick = (now: number) => {
+      if (startedAt === null) startedAt = now
       const t = clamp((now - startedAt) / duration, 0, 1)
       setAnimationProgress(start + (end - start) * easing(t), 'settling')
       if (t < 1) {
@@ -358,7 +364,7 @@ export function usePagination(opts: {
   }
 
   const startAnimationToTarget = (target: PagingTarget | null, direction: PagingDirection) => {
-    if (!target || animationState.value.active) return false
+    if (!target || animationState.value.active || preparingCrossChapter) return false
     const now = Date.now()
     if (now - lastFlipTime < 90) return false
     lastFlipTime = now
@@ -369,8 +375,39 @@ export function usePagination(opts: {
       return true
     }
 
-    beginPaging(target, direction, 'settling', opts.flipMode.value === 'simulation' ? 0.12 : 0.5)
-    nextTick(() => animateTo(1, true))
+    const touchYRatio = opts.flipMode.value === 'simulation' ? 0.12 : 0.5
+    const touchXRatio = direction > 0 ? 1 : 0
+    if (target.chapterIndex !== opts.currentChapterIndex.value) {
+      const hookResult = opts.onBeforeChapterChange?.(target.chapterIndex, direction)
+      if (hookResult && typeof (hookResult as PromiseLike<unknown>).then === 'function') {
+        preparingCrossChapter = true
+        const reqId = ++crossChapterRequestId
+        Promise.resolve(hookResult)
+          .then(() => {
+            if (reqId !== crossChapterRequestId || animationState.value.active) return
+            const resolvedTarget = direction < 0
+              ? (() => {
+                  calcPrevPages()
+                  return { ...target, pageIndex: lastSpreadStart(prevPageCount.value) }
+                })()
+              : target
+            beginPaging(resolvedTarget, direction, 'settling', touchYRatio, touchXRatio, 0, true)
+            nextTick(() => requestAnimationFrame(() => animateTo(1, true)))
+          })
+          .catch((error) => {
+            console.error('Prepare cross-chapter transition failed:', error)
+          })
+          .finally(() => {
+            if (reqId === crossChapterRequestId) {
+              preparingCrossChapter = false
+            }
+          })
+        return true
+      }
+    }
+
+    beginPaging(target, direction, 'settling', touchYRatio, touchXRatio, 0, true)
+    nextTick(() => requestAnimationFrame(() => animateTo(1, true)))
     return true
   }
 
@@ -412,7 +449,7 @@ export function usePagination(opts: {
   }
 
   const handlePointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 || animationState.value.active || opts.chapters.value.length === 0) return false
+    if (event.button !== 0 || animationState.value.active || preparingCrossChapter || opts.chapters.value.length === 0) return false
     pointerSession = {
       pointerId: event.pointerId,
       startX: event.clientX,

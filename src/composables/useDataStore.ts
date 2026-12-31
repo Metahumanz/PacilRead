@@ -1,5 +1,6 @@
 import { ref, toRaw } from 'vue'
 import { normalizeBookMetadata, type ReadingStatus } from '../utils/bookMetadata'
+import { canonicalBookIdentity, canonicalizeBooks, canonicalizeBookmarks, canonicalizeStats, mergeReadingStatUpperBound } from '../utils/bookIdentity'
 
 // ---- v8 JSON schema types ----
 
@@ -96,6 +97,7 @@ const bookmarks = ref<Bookmark[]>([])
 const readingStats = ref<ReadingStatsRow[]>([])
 const settingsMap = ref<Record<string, string>>({})
 const dataLoaded = ref(false)
+let legacyStatsMergeBackupDone = false
 
 function normalizeBooksEntity(items: unknown): Book[] {
   if (!Array.isArray(items)) return []
@@ -138,13 +140,20 @@ async function loadAllData(): Promise<void> {
       window.electronAPI.data.readEntity('readingStats'),
       window.electronAPI.data.readEntity('settings'),
     ])
-    books.value = normalizeBooksEntity(b)
+    books.value = normalizeBooksEntity(await canonicalizeBooks(b as Book[]))
     chapters.value = c as Chapter[]
     rules.value = r as Rule[]
     themes.value = t as Theme[]
-    bookmarks.value = bm as Bookmark[]
-    readingStats.value = rs as ReadingStatsRow[]
+    bookmarks.value = await canonicalizeBookmarks(bm as Bookmark[])
+    readingStats.value = await canonicalizeStats(rs as ReadingStatsRow[])
     settingsMap.value = s as Record<string, string>
+    const booksChanged = JSON.stringify(books.value) !== JSON.stringify(b)
+    const bookmarksChanged = JSON.stringify(bookmarks.value) !== JSON.stringify(bm)
+    const statsChanged = JSON.stringify(readingStats.value) !== JSON.stringify(rs)
+    if (booksChanged || bookmarksChanged || statsChanged) await window.electronAPI.data.backupIdentityMigration()
+    if (booksChanged) await persistBooks()
+    if (bookmarksChanged) await persistBookmarks()
+    if (statsChanged) await persistReadingStats()
     dataLoaded.value = true
   } catch (e) {
     console.error('[useDataStore] Failed to load data:', e)
@@ -166,7 +175,7 @@ function getBooksSorted(): Book[] {
 }
 
 async function addBook(book: Book): Promise<void> {
-  books.value.push(normalizeBookMetadata(book))
+  books.value.push(normalizeBookMetadata((await canonicalizeBooks([book]))[0]))
   await persistBooks()
 }
 
@@ -296,7 +305,7 @@ function getBookmarksWithCover(bookId?: number): (Bookmark & { coverFile: string
 }
 
 async function addBookmark(bookmark: Bookmark): Promise<void> {
-  bookmarks.value.push(bookmark)
+  bookmarks.value.push((await canonicalizeBookmarks([bookmark]))[0])
   await persistBookmarks()
 }
 
@@ -323,6 +332,7 @@ async function upsertReadingStatRow(
   row: Omit<ReadingStatsRow, 'updatedAt'>,
   mode: 'append' | 'overwrite' = 'append'
 ): Promise<void> {
+  row = { ...row, bookIdentity: await canonicalBookIdentity(row.bookIdentity, row.bookTitle, row.bookAuthor) }
   const existingIdx = readingStats.value.findIndex(
     r => r.sourceDeviceId === row.sourceDeviceId && r.date === row.date && r.bookIdentity === row.bookIdentity
   )
@@ -345,21 +355,30 @@ async function upsertReadingStatRow(
 }
 
 async function mergeRemoteReadingStatRow(row: ReadingStatsRow): Promise<boolean> {
+  const canonicalIdentity = await canonicalBookIdentity(row.bookIdentity, row.bookTitle, row.bookAuthor)
+  const normalizedRow = { ...row, bookIdentity: canonicalIdentity }
   const existing = readingStats.value.find(
-    r => r.sourceDeviceId === row.sourceDeviceId && r.date === row.date && r.bookIdentity === row.bookIdentity
+    r => r.sourceDeviceId === normalizedRow.sourceDeviceId && r.date === normalizedRow.date && r.bookIdentity === canonicalIdentity
   )
   if (existing) {
-    if (row.updatedAt > existing.updatedAt) {
-      existing.bookTitle = row.bookTitle
-      existing.bookAuthor = row.bookAuthor
-      existing.durationSeconds = row.durationSeconds
-      existing.charCount = row.charCount
-      existing.updatedAt = row.updatedAt
-      return true
+    const { merged, changed } = mergeReadingStatUpperBound(existing, normalizedRow)
+    if (!changed) return false
+    if (canonicalIdentity !== row.bookIdentity && !legacyStatsMergeBackupDone) {
+      await window.electronAPI.data.backupIdentityMigration()
+      legacyStatsMergeBackupDone = true
     }
-    return false
+    existing.bookTitle = merged.bookTitle
+    existing.bookAuthor = merged.bookAuthor
+    existing.durationSeconds = merged.durationSeconds
+    existing.charCount = merged.charCount
+    existing.updatedAt = merged.updatedAt
+    return true
   }
-  readingStats.value.push(row)
+  if (canonicalIdentity !== row.bookIdentity && !legacyStatsMergeBackupDone) {
+    await window.electronAPI.data.backupIdentityMigration()
+    legacyStatsMergeBackupDone = true
+  }
+  readingStats.value.push(normalizedRow)
   return true
 }
 
@@ -415,12 +434,23 @@ async function replaceAllEntities(entities: {
   readingStats?: ReadingStatsRow[]
   settings?: Record<string, string>
 }): Promise<void> {
-  if (entities.books) books.value = normalizeBooksEntity(entities.books)
+  const nextBooks = entities.books ? normalizeBooksEntity(await canonicalizeBooks(entities.books)) : undefined
+  const nextBookmarks = entities.bookmarks ? await canonicalizeBookmarks(entities.bookmarks) : undefined
+  const nextReadingStats = entities.readingStats ? await canonicalizeStats(entities.readingStats) : undefined
+
+  const booksChanged = Boolean(nextBooks && JSON.stringify(nextBooks) !== JSON.stringify(books.value))
+  const bookmarksChanged = Boolean(nextBookmarks && JSON.stringify(nextBookmarks) !== JSON.stringify(bookmarks.value))
+  const statsChanged = Boolean(nextReadingStats && JSON.stringify(nextReadingStats) !== JSON.stringify(readingStats.value))
+  if (booksChanged || bookmarksChanged || statsChanged) {
+    await window.electronAPI.data.backupIdentityMigration()
+  }
+
+  if (nextBooks) books.value = nextBooks
   if (entities.chapters) chapters.value = entities.chapters
   if (entities.rules) rules.value = entities.rules
   if (entities.themes) themes.value = entities.themes
-  if (entities.bookmarks) bookmarks.value = entities.bookmarks
-  if (entities.readingStats) readingStats.value = entities.readingStats
+  if (nextBookmarks) bookmarks.value = nextBookmarks
+  if (nextReadingStats) readingStats.value = nextReadingStats
   if (entities.settings) settingsMap.value = entities.settings
 
   // Persist all modified entities

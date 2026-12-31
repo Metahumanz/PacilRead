@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useSettings } from './composables/useSettings'
 import { useAppTheme } from './composables/useAppTheme'
 import { hasReadingStatsHistory } from './utils/readingStatsAvailability'
+import { isSwipeBackBlockedTarget, shouldTriggerSwipeBack } from './utils/touchNavigation'
 import type { BookmarkTarget } from './composables/useBookmarks'
+import type { HomeNavItem } from './types/shell'
 import BookshelfView from './components/BookshelfView.vue'
+import AppShellClassic from './components/shell/AppShellClassic.vue'
+import AppShellModern from './components/shell/AppShellModern.vue'
 import AsyncViewLoading from './components/common/AsyncViewLoading.vue'
 import AppToastHost from './components/common/AppToastHost.vue'
+import AppConfirmDialog from './components/common/AppConfirmDialog.vue'
+import ModernUiUpgradeBanner from './components/common/ModernUiUpgradeBanner.vue'
+import LiquidGlassFilters from './components/common/LiquidGlassFilters.vue'
 
 const ReaderView = defineAsyncComponent({ loader: () => import('./components/ReaderView.vue'), loadingComponent: AsyncViewLoading, delay: 120 })
 const SettingsView = defineAsyncComponent({ loader: () => import('./components/SettingsView.vue'), loadingComponent: AsyncViewLoading, delay: 120 })
@@ -31,7 +38,9 @@ const {
   loadAllSettings,
   saveSetting
 } = settings
-const { appThemeStyle } = useAppTheme()
+const { appThemeStyle, appUiMode } = useAppTheme()
+
+const initialBootReady = ref(false)
 
 const currentView = ref<View>('bookshelf')
 const selectedBookId = ref<number | null>(null)
@@ -46,8 +55,10 @@ const isWindowMaximized = ref(false)
 const isMacOS = ref(false)
 const windowWidth = ref(typeof window === 'undefined' ? 1200 : window.innerWidth)
 const windowHeight = ref(typeof window === 'undefined' ? 800 : window.innerHeight)
+const bookshelfViewRef = ref<InstanceType<typeof BookshelfView> | null>(null)
 let offWindowMaximized: (() => void) | null = null
 let offWindowFullScreen: (() => void) | null = null
+let offMenuAction: (() => void) | null = null
 
 const updateWindowSize = () => {
   windowWidth.value = window.innerWidth
@@ -64,10 +75,11 @@ const resolvedHomeNavMode = computed(() => {
     return homeNavManualMode.value === 'bottom' ? 'bottom' : 'sidebar'
   }
 
-  const isNarrow = windowWidth.value < 760
+  const isNarrow = windowWidth.value < 768
   const isPortrait = windowHeight.value > windowWidth.value
+  const triggerCompact = appUiMode.value === 'modern' ? isNarrow : (isNarrow || isPortrait)
   const preferredMode = normalizeHomeNavMode(
-    isNarrow || isPortrait ? homeNavPortraitMode.value : homeNavLandscapeMode.value
+    triggerCompact ? homeNavPortraitMode.value : homeNavLandscapeMode.value
   )
 
   if (preferredMode === 'drawer') return isNarrow ? 'bottom' : 'sidebar'
@@ -79,40 +91,48 @@ const effectiveSidebarCollapsed = computed(() => (
   sidebarCollapsed.value || homeFixedSidebarStyle.value === 'compact'
 ))
 
-const homeNavItems = computed(() => [
+const homeNavItems = computed<HomeNavItem[]>(() => [
   {
-    key: 'bookshelf',
+    key: 'bookshelf' as const,
     label: '书架',
     icon: '📚',
+    iconName: 'bookshelf' as const,
     visible: true,
     active: currentView.value === 'bookshelf',
     select: () => { currentView.value = 'bookshelf' }
   },
   {
-    key: 'stats',
+    key: 'stats' as const,
     label: '统计',
     icon: '⏱️',
+    iconName: 'stats' as const,
     visible: showStatsNav.value,
     active: currentView.value === 'stats',
     select: () => { openGlobalStats() }
   },
   {
-    key: 'bookmarks',
+    key: 'bookmarks' as const,
     label: '书签',
     icon: '🔖',
+    iconName: 'bookmarks' as const,
     visible: true,
     active: currentView.value === 'bookmarks',
     select: () => { currentView.value = 'bookmarks' }
   },
   {
-    key: 'settings',
+    key: 'settings' as const,
     label: '设置',
     icon: '⚙️',
+    iconName: 'settings' as const,
     visible: true,
     active: currentView.value === 'settings',
     select: () => { currentView.value = 'settings' }
   }
 ].filter(item => item.visible))
+
+const activeShellComponent = computed(() => (
+  appUiMode.value === 'modern' ? AppShellModern : AppShellClassic
+))
 
 const toggleSidebar = () => {
   sidebarCollapsed.value = !sidebarCollapsed.value
@@ -198,10 +218,74 @@ const closeWindow = () => {
   window.electronAPI.app.quit()
 }
 
+const handleMenuAction = async (action: string) => {
+  if (action === 'open-settings') {
+    if (currentView.value === 'reader') {
+      await exitReaderShellForStats()
+    }
+    currentView.value = 'settings'
+  } else if (action === 'toggle-sidebar') {
+    toggleSidebar()
+  } else if (action === 'import-book') {
+    if (currentView.value === 'reader') return
+    currentView.value = 'bookshelf'
+    await nextTick()
+    void bookshelfViewRef.value?.triggerImport()
+  } else if (action === 'import-folder') {
+    if (currentView.value === 'reader') return
+    currentView.value = 'bookshelf'
+    await nextTick()
+    void bookshelfViewRef.value?.triggerFolderImport()
+  } else if (action === 'focus-search') {
+    if (currentView.value === 'reader') return
+    currentView.value = 'bookshelf'
+    await nextTick()
+    bookshelfViewRef.value?.focusSearch()
+  }
+}
+
 const handleGlobalKeydown = (e: KeyboardEvent) => {
+  const target = e.target as HTMLElement | null
+  const isEditable = Boolean(
+    target
+    && (
+      target.tagName === 'INPUT'
+      || target.tagName === 'TEXTAREA'
+      || target.tagName === 'SELECT'
+      || target.isContentEditable
+    ),
+  )
+
+  if (!isMacOS.value && e.ctrlKey && !e.altKey && !e.metaKey && !isEditable) {
+    if (e.key === ',') {
+      e.preventDefault()
+      void handleMenuAction('open-settings')
+      return
+    }
+    if (e.key === '\\' || e.code === 'Backslash') {
+      e.preventDefault()
+      void handleMenuAction('toggle-sidebar')
+      return
+    }
+    if (e.key.toLowerCase() === 'o') {
+      e.preventDefault()
+      void handleMenuAction(e.shiftKey ? 'import-folder' : 'import-book')
+      return
+    }
+  }
+
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && currentView.value === 'bookshelf') {
+    e.preventDefault()
+    bookshelfViewRef.value?.focusSearch()
+    return
+  }
+
   if (e.key === 'Escape') {
     if (showQuitConfirm.value) {
       window.electronAPI.app.quit()
+      return
+    }
+    if (e.defaultPrevented || document.querySelector('[role="menu"], [role="dialog"][aria-modal="true"]')) {
       return
     }
     if (currentView.value === 'settings') {
@@ -232,28 +316,75 @@ const handleGlobalKeydown = (e: KeyboardEvent) => {
 const cancelQuit = () => { showQuitConfirm.value = false }
 const confirmQuit = () => { window.electronAPI.app.quit() }
 
+let touchStartClientX = 0
 let touchStartX = 0
-let touchEndX = 0
-const handleTouchStart = (e: TouchEvent) => { touchStartX = e.changedTouches[0].screenX }
+let touchStartY = 0
+let touchStartTime = 0
+let touchMulti = false
+let touchBlocked = false
+let touchCancelled = false
+
+const handleTouchStart = (e: TouchEvent) => {
+  if (e.touches.length !== 1) {
+    touchMulti = true
+    return
+  }
+  const touch = e.touches[0]
+  touchStartClientX = touch.clientX
+  touchStartX = touch.screenX
+  touchStartY = touch.screenY
+  touchStartTime = performance.now()
+  touchMulti = false
+  touchCancelled = false
+  touchBlocked = isSwipeBackBlockedTarget(e.target)
+}
+
+const handleTouchCancel = () => {
+  touchCancelled = true
+}
+
 const handleTouchEnd = (e: TouchEvent) => {
-  touchEndX = e.changedTouches[0].screenX
-  if (touchEndX - touchStartX > 80 && currentView.value !== 'bookshelf' && currentView.value !== 'reader') {
+  const touch = e.changedTouches[0]
+  if (!touch) return
+  if (
+    currentView.value !== 'bookshelf'
+    && currentView.value !== 'reader'
+    && shouldTriggerSwipeBack({
+      startClientX: touchStartClientX,
+      startX: touchStartX,
+      startY: touchStartY,
+      endX: touch.screenX,
+      endY: touch.screenY,
+      durationMs: performance.now() - touchStartTime,
+      multiTouch: touchMulti || e.touches.length > 0,
+      cancelled: touchCancelled,
+      blockedTarget: touchBlocked,
+    })
+  ) {
     if (currentView.value === 'stats') closeStats()
     else goBack()
   }
+  touchMulti = false
+  touchBlocked = false
+  touchCancelled = false
 }
 
 onMounted(async () => {
   window.addEventListener('keydown', handleGlobalKeydown)
   window.addEventListener('resize', updateWindowSize)
   window.addEventListener('touchstart', handleTouchStart, { passive: true })
+  window.addEventListener('touchcancel', handleTouchCancel, { passive: true })
   window.addEventListener('touchend', handleTouchEnd, { passive: true })
   updateWindowSize()
   try { isMacOS.value = (await window.electronAPI.app.getPlatform()) === 'darwin' } catch {}
-  
-  await loadAllSettings()
+
+  try {
+    await loadAllSettings()
+  } finally {
+    initialBootReady.value = true
+  }
   await refreshHomeAvailability()
-  
+
   if (autoOpenLastRead.value) {
     try {
       const recentBook = await window.electronAPI.library.getMostRecentBook()
@@ -267,7 +398,7 @@ onMounted(async () => {
     }
   }
 
-  // Sync window maximized state
+  // Sync window maximized state & menu actions
   try {
     isWindowMaximized.value = await window.electronAPI.win.getIsMaximized()
     offWindowMaximized = window.electronAPI.win.onMaximized((val: boolean) => {
@@ -276,6 +407,9 @@ onMounted(async () => {
     offWindowFullScreen = window.electronAPI.win.onFullScreen((val: boolean) => {
       isImmersive.value = val
     })
+    offMenuAction = window.electronAPI.app.onMenuAction((action: string) => {
+      void handleMenuAction(action)
+    })
   } catch {}
 })
 
@@ -283,16 +417,28 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
   window.removeEventListener('resize', updateWindowSize)
   window.removeEventListener('touchstart', handleTouchStart)
+  window.removeEventListener('touchcancel', handleTouchCancel)
   window.removeEventListener('touchend', handleTouchEnd)
   offWindowMaximized?.()
   offWindowFullScreen?.()
+  offMenuAction?.()
   offWindowMaximized = null
   offWindowFullScreen = null
+  offMenuAction = null
 })
 
 watch([readingTimeTrackingEnabled, readingTimeStatsHidden], () => {
   refreshHomeAvailability()
 })
+
+watch(
+  [() => currentView.value === 'reader', appUiMode, useBottomNav],
+  ([inReader, uiMode, bottomNav]) => {
+    const showGlass = !inReader && uiMode === 'modern' && !bottomNav
+    window.electronAPI?.win?.setNativeGlassVisible?.(showGlass)?.catch(() => {})
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -302,25 +448,44 @@ watch([readingTimeTrackingEnabled, readingTimeStatsHidden], () => {
       ? 'min-h-screen bg-transparent text-slate-800 dark:text-white selection:bg-blue-500/30 overflow-hidden font-sans'
       : 'app-shell'"
   >
+    <LiquidGlassFilters />
     <AppToastHost />
+    <AppConfirmDialog />
+
     <!-- Quit Confirmation Modal -->
-    <Transition name="fade">
-      <div v-if="showQuitConfirm" class="fixed inset-0 app-modal-backdrop z-[200] flex items-center justify-center" @click.self="cancelQuit">
-        <div class="app-card app-card-strong p-6 max-w-sm w-full text-center">
-          <h3 class="text-xl font-bold mb-2 app-title">退出阅读器</h3>
-          <p class="text-sm app-muted mb-6">确定要退出 PacilRead 吗？</p>
-          <div class="flex gap-3">
-            <button @click="cancelQuit" class="app-button flex-1 py-2">取消</button>
-            <button @click="confirmQuit" class="app-button app-button-danger flex-1 py-2">退出 (ESC/Enter)</button>
+    <Teleport to="body">
+      <Transition name="fade">
+        <div v-if="showQuitConfirm" class="fixed inset-0 app-modal-backdrop z-[245] flex items-center justify-center p-6" @click.self="cancelQuit">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="quit-confirm-title"
+            :class="appUiMode === 'modern' ? 'modern-dialog-card p-6 max-w-sm w-full text-center text-[var(--app-text)]' : 'app-card app-card-strong p-6 max-w-sm w-full text-center'"
+          >
+            <h3 id="quit-confirm-title" class="text-[18px] font-semibold mb-2 app-title">退出阅读器</h3>
+            <p class="text-[13px] app-muted mb-6">确定要退出 PacilRead 吗？</p>
+            <div class="flex gap-3">
+              <button @click="cancelQuit" class="app-button flex-1 text-[13px]" :class="appUiMode === 'modern' ? 'modern-ctrl-md justify-center' : 'py-2'">取消</button>
+              <button
+                @click="confirmQuit"
+                class="app-button flex-1 text-[13px]"
+                :class="appUiMode === 'modern' ? 'modern-danger-solid modern-ctrl-md justify-center' : 'app-button-danger py-2'"
+              >
+                退出 (ESC/Enter)
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-    </Transition>
+      </Transition>
+    </Teleport>
 
     <Transition name="fade" mode="out-in">
+      <!-- Wait for initial settings resolution to avoid shell/theme flash on startup -->
+      <div v-if="!initialBootReady" class="h-screen w-full"></div>
+
       <!-- Full Screen Reader -->
       <ReaderView
-        v-if="currentView === 'reader' && selectedBookId"
+        v-else-if="currentView === 'reader' && selectedBookId"
         :book-id="selectedBookId"
         :initial-bookmark="selectedBookmarkTarget"
         :is-immersive="isImmersive"
@@ -328,132 +493,59 @@ watch([readingTimeTrackingEnabled, readingTimeStatsHidden], () => {
         @go-back="goBack"
         @open-book-stats="openBookStatsFromReader"
       />
-      
-      <!-- PowerToys Style App Layout -->
-      <div v-else class="flex h-screen w-full min-w-0 overflow-hidden relative">
 
-        <!-- Sidebar -->
-        <aside
-          v-if="!useBottomNav"
-          :class="['app-sidebar flex flex-col shrink-0 z-10 transition-all duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]', isMacOS ? 'pt-[52px]' : 'pt-6', effectiveSidebarCollapsed ? 'w-[68px]' : 'w-[260px]']"
+      <!-- Adaptive App Shell (Modern / Classic) -->
+      <div v-else key="home-shell" class="h-screen w-full min-w-0 overflow-hidden">
+        <component
+          :is="activeShellComponent"
+          :is-mac-o-s="isMacOS"
+          :use-bottom-nav="useBottomNav"
+          :home-bottom-nav-style="homeBottomNavStyle"
+          :effective-sidebar-collapsed="effectiveSidebarCollapsed"
+          :is-window-maximized="isWindowMaximized"
+          :lock-main-scroll="currentView === 'settings'"
+          :home-nav-items="homeNavItems"
+          :on-toggle-sidebar="toggleSidebar"
+          :on-minimize="minimizeWindow"
+          :on-toggle-maximize="toggleMaximize"
+          :on-close="closeWindow"
         >
-          <div class="px-4 mb-6 flex items-center window-drag relative min-h-[32px]">
-            <button @click="toggleSidebar" class="app-icon-button absolute left-4 w-9 h-9 flex items-center justify-center text-lg active:scale-95 no-drag cursor-pointer z-50" title="折叠导航栏">
-              ☰
-            </button>
-            <div class="flex items-center gap-3 ml-12 transition-opacity duration-300 pointer-events-none" :class="effectiveSidebarCollapsed ? 'opacity-0' : 'opacity-100'">
-              <div class="app-logo w-8 h-8 flex items-center justify-center font-bold text-lg italic">P</div>
-              <h1 class="app-brand text-[15px] font-semibold">PacilRead</h1>
-            </div>
-          </div>
-          
-          <nav class="flex-1 px-3 space-y-1">
-            <button
-              v-for="item in homeNavItems.filter(item => item.key !== 'settings')"
-              :key="item.key"
-              @click="item.select"
-              :class="item.active ? 'is-active relative' : ''"
-              class="app-nav-button flex items-center group"
-            >
-              <div v-if="item.active" class="app-nav-indicator absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4"></div>
-              <div class="w-8 flex justify-center shrink-0">
-                <span class="text-[18px] opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-transform">{{ item.icon }}</span>
-              </div>
-              <span class="text-[13px] font-medium opacity-90 whitespace-nowrap overflow-hidden transition-all duration-300 ml-2" :class="effectiveSidebarCollapsed ? 'w-0 opacity-0' : 'w-full'">{{ item.label }}</span>
-            </button>
-          </nav>
+          <template #banner>
+            <ModernUiUpgradeBanner v-if="appUiMode === 'classic'" />
+          </template>
 
-          <div class="px-3 pb-6">
-            <button
-              v-for="item in homeNavItems.filter(item => item.key === 'settings')"
-              :key="item.key"
-              @click="item.select"
-              :class="item.active ? 'is-active relative' : ''"
-              class="app-nav-button flex items-center group"
-            >
-              <div v-if="item.active" class="app-nav-indicator absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4"></div>
-              <div class="w-8 flex justify-center shrink-0">
-                <span class="text-[18px] opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-transform">{{ item.icon }}</span>
-              </div>
-              <span class="text-[13px] font-medium opacity-90 whitespace-nowrap overflow-hidden transition-all duration-300 ml-2" :class="effectiveSidebarCollapsed ? 'w-0 opacity-0' : 'w-full'">{{ item.label }}</span>
-            </button>
-          </div>
-        </aside>
-        
-        <!-- Content Pane -->
-        <main
-          :class="[
-            isWindowMaximized || useBottomNav ? 'rounded-none mt-0' : 'rounded-tl-lg mt-1',
-            useBottomNav ? 'home-main-bottom' : ''
-          ]"
-          class="flex-1 min-w-0 bg-transparent relative z-0 flex flex-col maximize-ease"
-        >
-          <!-- Draggable Top Bar Area with Controls -->
-          <div class="h-10 max-h-10 w-full window-drag shrink-0 rounded-tl-lg flex justify-end items-center relative">
-            <div v-if="!isMacOS" class="flex items-center h-10 no-drag">
-              <button @click="minimizeWindow" class="app-window-button w-12 h-10 flex items-center justify-center group cursor-pointer">
-                <span class="text-[14px] opacity-70 group-hover:opacity-100">⎯</span>
-              </button>
-              <button @click="toggleMaximize" class="app-window-button w-12 h-10 flex items-center justify-center group cursor-pointer">
-                <Transition name="icon-fade" mode="out-in">
-                  <span v-if="!isWindowMaximized" key="max" class="text-[12px] opacity-70 group-hover:opacity-100">⬜</span>
-                  <span v-else key="restore" class="text-[12px] opacity-70 group-hover:opacity-100">❐</span>
-                </Transition>
-              </button>
-              <button @click="closeWindow" class="app-window-button app-window-close w-12 h-10 flex items-center justify-center group cursor-pointer">
-                <span class="text-[16px] opacity-70 group-hover:opacity-100">✕</span>
-              </button>
-            </div>
-          </div>
-          
-          <div :class="['flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar', useBottomNav ? 'px-4 sm:px-6 pb-28' : 'px-10 pb-10']">
-            <Transition name="fade" mode="out-in">
-              <BookshelfView
-                v-if="currentView === 'bookshelf'"
-                @open-book="openBook"
-                class="fade-element max-w-7xl mx-auto"
-              />
-              <SettingsView
-                v-else-if="currentView === 'settings'"
-                @back="currentView = 'bookshelf'"
-                @open-reading-stats="openGlobalStats"
-                @refresh-settings="() => {}"
-                class="fade-element max-w-5xl mx-auto"
-              />
-              <ReadingStatsView
-                v-else-if="currentView === 'stats'"
-                :book-id="statsBookId"
-                @back="closeStats"
-                @open-book-stats="openStatsBook"
-                class="fade-element max-w-5xl mx-auto"
-              />
-              <BookmarksView
-                v-else-if="currentView === 'bookmarks'"
-                @open-book="openBook"
-                class="fade-element max-w-5xl mx-auto"
-              />
-            </Transition>
-          </div>
-        </main>
-
-        <nav v-if="useBottomNav" class="app-bottom-nav no-drag" :class="`is-${homeBottomNavStyle}`" aria-label="首页导航">
-          <button
-            v-for="item in homeNavItems"
-            :key="item.key"
-            @click="item.select"
-            class="app-bottom-nav-button"
-            :class="{ 'is-active': item.active }"
-            type="button"
-          >
-            <span class="app-bottom-nav-icon">{{ item.icon }}</span>
-            <span class="app-bottom-nav-label">{{ item.label }}</span>
-          </button>
-        </nav>
+          <Transition name="fade" mode="out-in">
+            <BookshelfView
+              v-if="currentView === 'bookshelf'"
+              ref="bookshelfViewRef"
+              @open-book="openBook"
+              class="fade-element max-w-7xl mx-auto"
+            />
+            <SettingsView
+              v-else-if="currentView === 'settings'"
+              @back="currentView = 'bookshelf'"
+              @open-reading-stats="openGlobalStats"
+              @refresh-settings="() => {}"
+              class="fade-element max-w-5xl w-full mx-auto flex-1 min-h-0"
+            />
+            <ReadingStatsView
+              v-else-if="currentView === 'stats'"
+              :book-id="statsBookId"
+              @back="closeStats"
+              @open-book-stats="openStatsBook"
+              class="fade-element max-w-5xl mx-auto"
+            />
+            <BookmarksView
+              v-else-if="currentView === 'bookmarks'"
+              @open-book="openBook"
+              class="fade-element max-w-5xl mx-auto"
+            />
+          </Transition>
+        </component>
       </div>
     </Transition>
   </div>
 </template>
 
 <style>
-@import './index.css';
 </style>

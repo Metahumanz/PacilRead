@@ -31,10 +31,16 @@ export function assertNonEmptyString(value: unknown, label: string): string {
 }
 
 const userSelectedLocalPaths = new Set<string>()
+const userSelectedLocalDirectories = new Set<string>()
 
 export function rememberUserSelectedPath(filePath: string | null | undefined): void {
   if (!filePath) return
   userSelectedLocalPaths.add(pathKey(filePath))
+}
+
+export function rememberUserSelectedDirectory(dirPath: string | null | undefined): void {
+  if (!dirPath) return
+  userSelectedLocalDirectories.add(pathKey(dirPath))
 }
 
 function isPathInside(targetPath: string, rootPath: string): boolean {
@@ -57,6 +63,17 @@ export function assertAllowedLocalReadPath(filePath: unknown): string {
   const target = assertNonEmptyString(filePath, '本地读取路径')
   if (!isAppManagedPath(target) && !isUserSelectedPath(target)) {
     throw new Error('拒绝读取未授权的本地文件')
+  }
+  return target
+}
+
+export function assertAllowedLocalReadDirectory(dirPath: unknown): string {
+  const target = assertNonEmptyString(dirPath, '本地文件夹路径')
+  const key = pathKey(target)
+  const qaImportDir = process.env.PACILREAD_QA_IMPORT_DIR
+  const allowedQaDir = Boolean(qaImportDir && isPathInside(target, qaImportDir))
+  if (!userSelectedLocalDirectories.has(key) && !allowedQaDir) {
+    throw new Error('拒绝扫描未授权的本地文件夹')
   }
   return target
 }

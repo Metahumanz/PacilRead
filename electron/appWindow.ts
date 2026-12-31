@@ -1,12 +1,19 @@
-import { app, BrowserWindow, screen, shell } from 'electron'
+import { app, BrowserWindow, Menu, nativeTheme, screen, shell } from 'electron'
 import { join } from 'path'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { is } from '@electron-toolkit/utils'
 import { autoUpdater } from 'electron-updater'
 import { assertHttpUrl } from './ipcGuards'
 import { isPortableBuild } from './runtime'
+import {
+  applyNativeLiquidGlass,
+  isNativeLiquidGlassSupported,
+  updateNativeLiquidGlassAppearance,
+} from './macosGlass'
+import { normalizeWinBackgroundMaterial, type WinBackgroundMaterial } from '../src/utils/platformGlass'
 
 let mainWindow: BrowserWindow | null = null
+let nativeThemeListenerAttached = false
 const MIN_DISPLAY_REFRESH_RATE = 24
 const MAX_DISPLAY_REFRESH_RATE = 360
 const DEFAULT_DISPLAY_REFRESH_RATE = 60
@@ -122,6 +129,146 @@ export function setupAutoUpdater(): void {
   })
 }
 
+function readPersistedWinBackgroundMaterial(): WinBackgroundMaterial {
+  try {
+    const settingsPath = join(app.getPath('userData'), 'data', 'settings.json')
+    if (!existsSync(settingsPath)) return 'mica'
+    const raw = JSON.parse(readFileSync(settingsPath, 'utf8'))
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      return normalizeWinBackgroundMaterial((raw as Record<string, unknown>).win_background_material)
+    }
+  } catch {}
+  return 'mica'
+}
+
+function readPersistedAppThemeMode(): 'system' | 'light' | 'dark' {
+  try {
+    const settingsPath = join(app.getPath('userData'), 'data', 'settings.json')
+    if (!existsSync(settingsPath)) return 'system'
+    const raw = JSON.parse(readFileSync(settingsPath, 'utf8'))
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const mode = (raw as Record<string, unknown>).app_theme_mode
+      if (mode === 'light' || mode === 'dark' || mode === 'system') return mode
+    }
+  } catch {}
+  return 'system'
+}
+
+export function setWinBackgroundMaterial(material: unknown): WinBackgroundMaterial {
+  const normalized = normalizeWinBackgroundMaterial(material)
+  if (process.platform === 'win32' && mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.setBackgroundMaterial(normalized)
+    } catch (error) {
+      console.warn('[Window] setBackgroundMaterial failed:', error)
+    }
+  }
+  return normalized
+}
+
+export function setNativeThemeSource(mode: unknown): void {
+  if (mode === 'system' || mode === 'light' || mode === 'dark') {
+    nativeTheme.themeSource = mode
+  }
+}
+
+function sendMenuAction(action: string): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.focus()
+  mainWindow.webContents.send('app:menuAction', action)
+}
+
+export function setupApplicationMenu(): void {
+  if (process.platform !== 'darwin') return
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about', label: '关于 PacilRead' },
+        { type: 'separator' },
+        {
+          label: '偏好设置…',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => sendMenuAction('open-settings'),
+        },
+        { type: 'separator' },
+        { role: 'services', label: '服务' },
+        { type: 'separator' },
+        { role: 'hide', label: '隐藏 PacilRead' },
+        { role: 'hideOthers', label: '隐藏其他' },
+        { role: 'unhide', label: '全部显示' },
+        { type: 'separator' },
+        { role: 'quit', label: '退出 PacilRead' },
+      ],
+    },
+    {
+      label: '文件',
+      submenu: [
+        {
+          label: '导入书籍…',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => sendMenuAction('import-book'),
+        },
+        {
+          label: '导入文件夹…',
+          accelerator: 'CmdOrCtrl+Shift+O',
+          click: () => sendMenuAction('import-folder'),
+        },
+        { type: 'separator' },
+        { role: 'close', label: '关闭窗口' },
+      ],
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { role: 'undo', label: '撤销' },
+        { role: 'redo', label: '重做' },
+        { type: 'separator' },
+        { role: 'cut', label: '剪切' },
+        { role: 'copy', label: '拷贝' },
+        { role: 'paste', label: '粘贴' },
+        { role: 'selectAll', label: '全选' },
+        { type: 'separator' },
+        {
+          label: '查找…',
+          accelerator: 'CmdOrCtrl+F',
+          click: () => sendMenuAction('focus-search'),
+        },
+      ],
+    },
+    {
+      label: '视图',
+      submenu: [
+        {
+          label: '切换侧边栏',
+          accelerator: 'CmdOrCtrl+\\',
+          click: () => sendMenuAction('toggle-sidebar'),
+        },
+        { type: 'separator' },
+        ...(is.dev
+          ? [
+              { role: 'reload' as const, label: '重新加载' },
+              { role: 'toggleDevTools' as const, label: '开发者工具' },
+              { type: 'separator' as const },
+            ]
+          : []),
+        { role: 'togglefullscreen', label: '进入全屏' },
+      ],
+    },
+    {
+      label: '窗口',
+      submenu: [
+        { role: 'minimize', label: '最小化' },
+        { role: 'zoom', label: '缩放' },
+        { type: 'separator' },
+        { role: 'front', label: '前置全部窗口' },
+      ],
+    },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
 export function createWindow(): void {
   migrateOldData()
   let saved = loadBounds()
@@ -159,6 +306,14 @@ export function createWindow(): void {
     ? join(app.getAppPath(), 'public/icon.png')
     : join(__dirname, '../dist/icon.png')
 
+  const isMac = process.platform === 'darwin'
+  const isWin = process.platform === 'win32'
+  const isOffscreenQa = process.env.PACILREAD_QA_OFFSCREEN === '1'
+  if (isMac) {
+    setNativeThemeSource(readPersistedAppThemeMode())
+  }
+  const wantsNativeGlass = isMac && !isOffscreenQa && isNativeLiquidGlassSupported()
+
   mainWindow = new BrowserWindow({
     width: saved?.width || 1200,
     height: saved?.height || 800,
@@ -166,25 +321,61 @@ export function createWindow(): void {
     y: saved?.y,
     minWidth: 300,
     minHeight: 300,
-    show: true,
-    autoHideMenuBar: process.platform !== 'darwin',
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    show: !isOffscreenQa,
+    focusable: !isOffscreenQa,
+    autoHideMenuBar: !isMac,
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    ...(isMac
+      ? wantsNativeGlass
+        ? {
+            trafficLightPosition: { x: 16, y: 17 },
+            transparent: true,
+          }
+        : {
+            trafficLightPosition: { x: 16, y: 17 },
+            vibrancy: isOffscreenQa ? undefined : ('under-window' as const),
+            visualEffectState: 'followWindow' as const,
+          }
+      : {}),
     icon: windowIcon,
-    backgroundMaterial: process.platform === 'win32' ? 'mica' : 'none',
+    backgroundMaterial: isWin ? readPersistedWinBackgroundMaterial() : 'none',
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
+      ...(isOffscreenQa ? { offscreen: true } : {}),
     }
   })
+
+  if (wantsNativeGlass) {
+    const applied = applyNativeLiquidGlass(mainWindow, nativeTheme.shouldUseDarkColors)
+    if (!applied) {
+      mainWindow.setVibrancy('under-window')
+    }
+  }
+
+  if (!nativeThemeListenerAttached) {
+    nativeThemeListenerAttached = true
+    nativeTheme.on('updated', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        updateNativeLiquidGlassAppearance(mainWindow, nativeTheme.shouldUseDarkColors)
+      }
+    })
+  }
   // mainWindow.on('ready-to-show', () => mainWindow?.show())
   mainWindow.on('resize', saveBoundsAndNotifyDisplay)
   mainWindow.on('move', saveBoundsAndNotifyDisplay)
   mainWindow.on('close', saveBounds)
   mainWindow.on('closed', () => { mainWindow = null })
   mainWindow.webContents.on('did-finish-load', () => notifyDisplayRefreshRate(true))
+  mainWindow.webContents.once('did-finish-load', () => {
+    if (wantsNativeGlass && mainWindow && !mainWindow.isDestroyed()) {
+      applyNativeLiquidGlass(mainWindow, nativeTheme.shouldUseDarkColors)
+      mainWindow.setWindowButtonVisibility(true)
+    }
+  })
   
   // Send window state to renderer for custom window controls
   mainWindow.on('maximize', () => mainWindow?.webContents.send('win:isMaximized', true))

@@ -2,11 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 contextBridge.exposeInMainWorld('electronAPI', {
   data: {
+    backupIdentityMigration: () => ipcRenderer.invoke('data:backupIdentityMigration'),
     readEntity: (entityType: string) => ipcRenderer.invoke('data:readEntity', entityType),
     writeEntity: (entityType: string, data: unknown) => ipcRenderer.invoke('data:writeEntity', entityType, data),
   },
   library: {
-    importBook: (filePath: string, allowDuplicate?: boolean) => ipcRenderer.invoke('library:importBook', filePath, allowDuplicate),
+    importBook: (filePath: string, allowDuplicate?: boolean, initialTags?: string[]) => ipcRenderer.invoke('library:importBook', filePath, allowDuplicate, initialTags),
+    scanBookFolder: (folderPath: string, maxFiles?: number) => ipcRenderer.invoke('library:scanBookFolder', folderPath, maxFiles),
     deleteBook: (bookId: number) => ipcRenderer.invoke('library:deleteBook', bookId),
     deleteBooks: (bookIds: number[]) => ipcRenderer.invoke('library:deleteBooks', bookIds),
     batchClassifyBooks: (bookIds: number[], operation: Record<string, unknown>) => ipcRenderer.invoke('library:batchClassifyBooks', bookIds, operation),
@@ -32,6 +34,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   dialog: {
     openFile: () => ipcRenderer.invoke('dialog:openFile'),
+    openFolder: () => ipcRenderer.invoke('dialog:openFolder'),
     openImage: () => ipcRenderer.invoke('dialog:openImage'),
     saveTextFile: (options: { defaultPath: string; content: string; filters?: Array<{ name: string; extensions: string[] }> }) => (
       ipcRenderer.invoke('dialog:saveTextFile', options)
@@ -53,6 +56,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     close: () => ipcRenderer.invoke('win:close'),
     getIsMaximized: () => ipcRenderer.invoke('win:getIsMaximized'),
     getDisplayRefreshRate: () => ipcRenderer.invoke('win:getDisplayRefreshRate'),
+    setNativeTheme: (mode: 'system' | 'light' | 'dark') => ipcRenderer.invoke('win:setNativeTheme', mode),
+    setBackgroundMaterial: (material: 'mica' | 'tabbed' | 'acrylic' | 'none') => ipcRenderer.invoke('win:setBackgroundMaterial', material),
+    getPlatformGlassInfo: () => ipcRenderer.invoke('win:getPlatformGlassInfo'),
+    setNativeGlassVisible: (visible: boolean) => ipcRenderer.invoke('win:setNativeGlassVisible', visible),
+    setNativeGlassFrame: (rect: { x: number; y: number; width: number; height: number; cornerRadius?: number } | null) => (
+      ipcRenderer.invoke('win:setNativeGlassFrame', rect)
+    ),
     onMaximized: (cb: (val: boolean) => void) => {
       const listener = (_: unknown, val: boolean) => cb(val)
       ipcRenderer.on('win:isMaximized', listener)
@@ -89,6 +99,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getPath: (name: string) => ipcRenderer.invoke('app:getPath', name),
     quit: () => ipcRenderer.invoke('app:quit'),
     copyCover: (sourcePath: string) => ipcRenderer.invoke('fs:copyCover', sourcePath),
+    onMenuAction: (cb: (action: string) => void) => {
+      const listener = (_: unknown, action: string) => cb(action)
+      ipcRenderer.on('app:menuAction', listener)
+      return () => ipcRenderer.removeListener('app:menuAction', listener)
+    },
   },
   webdav: {
     request: (opts: any) => ipcRenderer.invoke('webdav:request', opts),

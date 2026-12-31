@@ -17,11 +17,14 @@ import {
   normalizeIpcHeaders,
   normalizeOptionalIpcBody,
   normalizeWebdavMethod,
+  rememberUserSelectedDirectory,
   rememberUserSelectedPath,
 } from './ipcGuards'
-import { getCurrentDisplayRefreshRate, getMainWindow } from './appWindow'
+import { getCurrentDisplayRefreshRate, getMainWindow, setNativeThemeSource, setWinBackgroundMaterial } from './appWindow'
+import { getPlatformGlassInfo, setNativeLiquidGlassFrame, setNativeLiquidGlassVisible } from './macosGlass'
 import { isPortableBuild } from './runtime'
 import {
+  backupIdentityMigration,
   batchClassifyBooksJson,
   createBookChapterTextZip,
   deleteBookJson,
@@ -38,9 +41,10 @@ import {
   getBookshelfBooksJson,
   getStorageSizeInfo,
   hasBookChapterTextFiles,
-  importBookJson,
   isBookSearchIndexReady,
+  importBookJson,
   readJsonEntity,
+  scanBookFolderJson,
   searchBookJson,
   updateBookJson,
   writeJsonEntity,
@@ -88,6 +92,15 @@ export function registerIpcHandlers(): void {
       rememberUserSelectedPath(filePath)
     }
     return filePath
+  })
+
+  ipcMain.handle('dialog:openFolder', async () => {
+    const r = await dialog.showOpenDialog(getMainWindow()!, { properties: ['openDirectory'] })
+    const folderPath = r.canceled ? null : r.filePaths[0]
+    if (folderPath) {
+      rememberUserSelectedDirectory(folderPath)
+    }
+    return folderPath
   })
   
   ipcMain.handle('dialog:openImage', async () => {
@@ -179,6 +192,25 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('win:close', () => getMainWindow()?.close())
   ipcMain.handle('win:getIsMaximized', () => getMainWindow()?.isMaximized() || false)
   ipcMain.handle('win:getDisplayRefreshRate', () => getCurrentDisplayRefreshRate())
+  ipcMain.handle('win:setNativeTheme', (_, mode: unknown) => setNativeThemeSource(mode))
+  ipcMain.handle('win:setBackgroundMaterial', (_, material: unknown) => setWinBackgroundMaterial(material))
+  ipcMain.handle('win:getPlatformGlassInfo', () => getPlatformGlassInfo())
+  ipcMain.handle('win:setNativeGlassVisible', (_, visible: unknown) => (
+    setNativeLiquidGlassVisible(getMainWindow(), Boolean(visible))
+  ))
+  ipcMain.handle('win:setNativeGlassFrame', (_, rect: unknown) => {
+    if (!rect || typeof rect !== 'object') {
+      return setNativeLiquidGlassFrame(getMainWindow(), null)
+    }
+    const r = rect as Record<string, unknown>
+    return setNativeLiquidGlassFrame(getMainWindow(), {
+      x: Number(r.x) || 0,
+      y: Number(r.y) || 0,
+      width: Number(r.width) || 0,
+      height: Number(r.height) || 0,
+      cornerRadius: typeof r.cornerRadius === 'number' ? r.cornerRadius : 16,
+    })
+  })
   
   ipcMain.handle('font:getSystemFonts', async () => {
     if (process.platform !== 'win32') return []
@@ -234,7 +266,12 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('app:getPath', async (_, name: any) => app.getPath(assertAllowedAppPathName(name)))
   ipcMain.handle('app:quit', async () => app.quit())
   
-  ipcMain.handle('library:importBook', async (_, filePath: string, allowDuplicate?: boolean) => importBookJson(filePath, allowDuplicate === true))
+  ipcMain.handle('library:importBook', async (_, filePath: string, allowDuplicate?: boolean, initialTags?: string[]) => (
+    importBookJson(filePath, allowDuplicate === true, Array.isArray(initialTags) ? initialTags : [])
+  ))
+  ipcMain.handle('library:scanBookFolder', async (_, folderPath: string, maxFiles?: number) => (
+    scanBookFolderJson(folderPath, maxFiles)
+  ))
   ipcMain.handle('library:deleteBook', async (_, bookId: number) => deleteBookJson(bookId))
   ipcMain.handle('library:deleteBooks', async (_, bookIds: number[]) => deleteBooksJson(bookIds))
   ipcMain.handle('library:batchClassifyBooks', async (_, bookIds: number[], operation: BatchClassificationOperation) => batchClassifyBooksJson(bookIds, operation))
@@ -409,6 +446,7 @@ export function registerIpcHandlers(): void {
     const safeEntityType = assertKnownEntityType(entityType)
     return readJsonEntity(safeEntityType, ENTITY_DEFAULTS[safeEntityType])
   })
+  ipcMain.handle('data:backupIdentityMigration', async () => backupIdentityMigration())
   
   ipcMain.handle('data:writeEntity', async (_, entityType: string, data: unknown) => {
     writeJsonEntity(assertKnownEntityType(entityType), data)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useSettings, type HomeManualNavMode } from '../../composables/useSettings'
+import AppIcon from '../common/AppIcon.vue'
 
 const { setAspectRatio } = defineProps<{
   setAspectRatio: (ratio: number) => void
@@ -7,12 +8,21 @@ const { setAspectRatio } = defineProps<{
 
 const settings = useSettings()
 const {
+  appUiMode,
   homeNavAutoSwitchEnabled,
   homeNavManualMode,
   homeNavPortraitMode,
   homeNavLandscapeMode,
+  bookshelfPinTagFilter,
+  bookshelfPinSeriesFilter,
+  bookshelfPinStatusFilter,
+  bookshelfShowsQuickTagStrip,
   saveSetting,
 } = settings
+
+const saveFilterPref = async (key: string, value: boolean) => {
+  await saveSetting(key, value ? 'true' : 'false')
+}
 
 const saveAutoSwitch = async () => {
   await saveSetting('home_nav_auto_switch_enabled', homeNavAutoSwitchEnabled.value ? 'true' : 'false')
@@ -40,7 +50,10 @@ const setAutoRule = async (target: 'portrait' | 'landscape', mode: 'sidebar' | '
     <div class="app-card app-card-hover app-divide-y">
       <div class="p-4 app-row">
         <div class="flex items-start gap-4">
-          <span class="text-xl opacity-80 mt-0.5">☰</span>
+          <span class="opacity-80 mt-0.5">
+            <AppIcon v-if="appUiMode === 'modern'" name="menu" :size="18" />
+            <span v-else class="text-xl leading-none">☰</span>
+          </span>
           <div class="flex-1 min-w-0">
             <div class="flex items-center justify-between gap-4">
               <div>
@@ -129,7 +142,10 @@ const setAutoRule = async (target: 'portrait' | 'landscape', mode: 'sidebar' | '
       
       <div class="p-4 app-row">
         <div class="flex items-start gap-4">
-          <span class="text-xl opacity-80 mt-0.5">🪟</span>
+          <span class="opacity-80 mt-0.5">
+            <AppIcon v-if="appUiMode === 'modern'" name="monitor" :size="18" />
+            <span v-else class="text-xl leading-none">🪟</span>
+          </span>
           <div class="flex-1">
             <div class="text-[14px] font-medium app-title">默认窗口比例</div>
             <div class="text-[12px] app-muted mt-0.5 mb-3">快速调整主阅读窗口的大小特征预设</div>
@@ -143,6 +159,53 @@ const setAutoRule = async (target: 'portrait' | 'landscape', mode: 'sidebar' | '
         </div>
       </div>
 
+    </div>
+
+    <h3 class="app-section-label text-[14px] mt-8 mb-3 px-1">书架筛选栏</h3>
+    <div class="app-card app-card-hover app-divide-y overflow-hidden">
+      <div class="p-4 app-row flex items-center justify-between gap-4">
+        <div>
+          <div class="text-[14px] font-medium app-title">常驻阅读状态筛选</div>
+          <div class="text-[12px] app-muted mt-0.5">在书架顶部固定「全部 / 未读 / 阅读中 / 已读完」胶囊筛选</div>
+        </div>
+        <label class="flex items-center cursor-pointer relative shrink-0">
+          <input type="checkbox" v-model="bookshelfPinStatusFilter" @change="saveFilterPref('bookshelf_pin_status_filter', bookshelfPinStatusFilter)" class="peer sr-only" />
+          <div class="app-switch"></div>
+        </label>
+      </div>
+
+      <div class="p-4 app-row flex items-center justify-between gap-4">
+        <div>
+          <div class="text-[14px] font-medium app-title">常驻系列筛选</div>
+          <div class="text-[12px] app-muted mt-0.5">在书架顶部固定按系列筛选下拉菜单（有系列书籍时展示）</div>
+        </div>
+        <label class="flex items-center cursor-pointer relative shrink-0">
+          <input type="checkbox" v-model="bookshelfPinSeriesFilter" @change="saveFilterPref('bookshelf_pin_series_filter', bookshelfPinSeriesFilter)" class="peer sr-only" />
+          <div class="app-switch"></div>
+        </label>
+      </div>
+
+      <div class="p-4 app-row flex items-center justify-between gap-4">
+        <div>
+          <div class="text-[14px] font-medium app-title">常驻标签筛选入口</div>
+          <div class="text-[12px] app-muted mt-0.5">在书架顶部显示「全部标签」与「且 / 或」多标签匹配入口</div>
+        </div>
+        <label class="flex items-center cursor-pointer relative shrink-0">
+          <input type="checkbox" v-model="bookshelfPinTagFilter" @change="saveFilterPref('bookshelf_pin_tag_filter', bookshelfPinTagFilter)" class="peer sr-only" />
+          <div class="app-switch"></div>
+        </label>
+      </div>
+
+      <div class="p-4 app-row flex items-center justify-between gap-4">
+        <div>
+          <div class="text-[14px] font-medium app-title">显示快捷标签胶囊条</div>
+          <div class="text-[12px] app-muted mt-0.5">直接展示常用标签胶囊，点击即可快速多选过滤</div>
+        </div>
+        <label class="flex items-center cursor-pointer relative shrink-0">
+          <input type="checkbox" v-model="bookshelfShowsQuickTagStrip" @change="saveFilterPref('bookshelf_shows_quick_tag_strip', bookshelfShowsQuickTagStrip)" class="peer sr-only" />
+          <div class="app-switch"></div>
+        </label>
+      </div>
     </div>
   </div>
 </template>
