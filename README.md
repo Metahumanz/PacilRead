@@ -6,13 +6,33 @@ PacilRead 是我给自己做的一款本地电子书阅读器，目前提供 Win
 
 它不提供书源，也不会推荐内容。书从哪里来、要读什么，都由你自己决定。
 
-## 界面
+[下载桌面版](https://github.com/Metahumanz/PacilRead/releases/latest) · [安装说明](#下载安装) · [Android 版](https://github.com/Metahumanz/PacilReadMobile)
 
-书架尽量留得简单一些。导入后的书可以按标签、系列和阅读状态整理，平时打开就是接着读。
+## 书架
 
-![PacilRead Windows 书架](docs/screenshots/bookshelf.jpg)
+从 1.5.0 开始，PacilRead 提供现代版和经典版两套界面。新安装默认使用现代版，老用户升级后保留经典版。想换个样子，打开 **设置 → 外观显示 → 界面风格** 就能切换，两套界面共用同一个书架。
 
-阅读页内置了纸控、护眼和夜航三套预设。字体、字号、行距、页边距、背景图等也都可以继续细调。
+![PacilRead 1.5.0 Windows 现代版书架，左侧为导航，书卡展示封面、阅读进度和标签](docs/screenshots/modern-bookshelf.jpg)
+
+可以把整个文件夹一次导入，沿用目录名作为标签。找书时，搜书名、作者或标签，或者点搜索框旁的漏斗，同时筛选多个标签、系列和阅读状态。把窗口缩窄，左侧导航会移到底部，给书架多留一点空间。
+
+<details>
+<summary>看看经典版书架</summary>
+
+![PacilRead 1.5.0 Windows 经典版书架](docs/screenshots/classic-bookshelf.jpg)
+
+</details>
+
+## 阅读
+
+点一下页面中间，悬浮工具栏就会出现。上面可以搜索、加书签、调字号或开始听书，下面可以打开目录、切换章节或拖动进度条。再点一下正文，工具栏就会收起来。
+
+![现代版阅读页，展开上下悬浮工具栏](docs/screenshots/modern-reader.jpg)
+
+<details>
+<summary>查看纸控、护眼和夜航三套阅读预设</summary>
+
+字体、字号、行距、页边距和背景图都可以继续细调。
 
 <table>
   <tr>
@@ -26,6 +46,56 @@ PacilRead 是我给自己做的一款本地电子书阅读器，目前提供 Win
     <td align="center">夜航</td>
   </tr>
 </table>
+
+</details>
+
+## 动态应用配色
+
+在 **设置 → 外观显示** 里打开「动态应用配色」，选一个喜欢的颜色，再从 7 种配色算法里挑一种。侧栏、书卡、筛选标签和按钮都会跟着变。下面是同一个书架的四种搭配，点击图片可以看大图。
+
+| 玫红 · 鲜活 · 浅色 | 琥珀 · 忠实 · 浅色 |
+| :---: | :---: |
+| ![玫红色书架](docs/screenshots/shelf-rose.jpg) | ![琥珀色书架](docs/screenshots/shelf-amber.jpg) |
+| **紫罗兰 · 表现 · 深色** | **青蓝 · 柔和 · OLED 纯黑** |
+| ![紫罗兰深色书架](docs/screenshots/shelf-violet.jpg) | ![青蓝色 OLED 纯黑书架](docs/screenshots/shelf-ocean.jpg) |
+
+<details>
+<summary>查看这四组配色的种子色、算法和实时预览</summary>
+
+| 玫红 <code>#C73262</code> · 鲜活 | 琥珀 <code>#D67A19</code> · 忠实 |
+| :---: | :---: |
+| ![玫红种子色与鲜活算法](docs/screenshots/palette-rose.jpg) | ![琥珀种子色与忠实算法](docs/screenshots/palette-amber.jpg) |
+| **紫罗兰 <code>#9461EF</code> · 表现** | **青蓝 <code>#18B9CA</code> · 柔和** |
+| ![紫罗兰种子色与表现算法](docs/screenshots/palette-violet.jpg) | ![青蓝种子色与柔和算法](docs/screenshots/palette-ocean.jpg) |
+
+首页书架用的是青绿色 `#237672` 和「柔和」算法。想要更暗的背景，可以切到深色模式，再打开「深色 OLED 纯黑」。
+
+| 浅色与动态配色 | 深色与 OLED 纯黑 |
+| :---: | :---: |
+| ![青绿色浅色外观设置](docs/screenshots/modern-appearance.jpg) | ![开启深色 OLED 纯黑](docs/screenshots/appearance-black.jpg) |
+
+</details>
+
+## 浮层和窗口材质
+
+把窗口缩窄后，点书卡上的「⋯」，可以同时看到弹出菜单和底部导航。下面三张图只改了 **设置 → 外观显示 → 浮层玻璃质感**，留意封面颜色透过菜单和底栏的变化。
+
+| 关闭 | Fluent Acrylic | 液态玻璃 |
+| :---: | :---: | :---: |
+| ![关闭玻璃效果的实体菜单](docs/screenshots/glass-off.jpg) | ![Fluent Acrylic 毛玻璃菜单](docs/screenshots/glass-acrylic.jpg) | ![液态玻璃菜单和底部导航](docs/screenshots/glass-liquid.jpg) |
+
+Windows 11 可以选择 Mica、Mica Alt 或 Acrylic，也可以关闭窗口材质。macOS 26 及以上支持原生液态玻璃侧栏，旧版 macOS 使用系统毛玻璃效果。
+
+<details>
+<summary>查看 Windows 11 窗口材质和主题方案设置</summary>
+
+喜欢的方案可以保存下来，导出为 JSON，或从手机端导入。也可以把阅读页的纸张颜色用到书架上，或把应用配色用到阅读页。
+
+![浮层玻璃、窗口底层材质、主题方案和阅读纸张配色设置](docs/screenshots/appearance-materials.jpg)
+
+</details>
+
+新版截图来自 Windows 桌面版，使用示例书库，应用不附带这些书籍。
 
 ## 现在能做什么
 
@@ -41,7 +111,7 @@ PacilRead 是我给自己做的一款本地电子书阅读器，目前提供 Win
 - 通过 WebDAV 同步阅读进度，并和 Android 版 PacilRead 共享书签、规则、统计等阅读数据
 - 支持 WebDAV 全量和增量备份，书架数据、章节正文、封面与原始书籍文件都能恢复
 
-界面主要按 Windows 11 的样子来做，Windows 窗口背景支持云母效果；在 macOS 上会保留系统原生的窗口控制按钮。看书时也可以把窗口置顶，放在屏幕一边慢慢读。
+看书时也可以把窗口置顶，放在屏幕一边慢慢读。
 
 ## 图片报告
 
@@ -90,7 +160,7 @@ npm run electron:build:portable
 npm run electron:build:mac
 ```
 
-推送形如 `v1.4.6` 的标签后，GitHub Actions 会自动构建 Windows 安装版、Windows 免安装版，以及 macOS 的 Intel/Apple Silicon DMG 与 ZIP，并创建对应的 GitHub Release。macOS 公共发布的签名与公证所需密钥见 [macOS 发布说明](docs/macos-release.md)。
+推送形如 `v1.5.0` 的标签后，GitHub Actions 会自动构建 Windows 安装版、Windows 免安装版，以及 macOS 的 Intel/Apple Silicon DMG 与 ZIP，并创建对应的 GitHub Release。macOS 公共发布的签名与公证所需密钥见 [macOS 发布说明](docs/macos-release.md)。
 
 ## 开源与反馈
 
