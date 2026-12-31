@@ -596,6 +596,127 @@ assert.equal(sameBookRemap.books[0].id, 3)
 assert.equal(sameBookRemap.chapters[0].bookId, 3)
 assert.equal(sameBookRemap.chapters[0].id, 30)
 
+{
+  const copies = [1, 2].map(id => ({
+    ...canonicalRemoteBook, id, sourceFile: id + '.txt', contentSha256: String(id).repeat(64),
+  }))
+  const library = books => ({
+    books,
+    chapters: books.map(({ id }) => ({ id, bookId: id, orderIndex: 0 })),
+    bookmarks: books.map(({ id, sourceFile }) => ({ id, bookId: id, uuid: sourceFile })),
+    rules: books.map(({ id }) => ({ id, bookId: id, scope: 'book', pattern: 'test' })),
+  })
+  const local = library(copies)
+  const remote = library([{ ...copies[1], id: 10 }, { ...copies[0], id: 20 }])
+  const mapped = syncDiff.remapRemoteSyncEntityIds(local, remote)
+  for (const entity of ['chapters', 'bookmarks', 'rules']) {
+    assert.deepEqual(plain(mapped[entity].map(row => row.bookId)), [2, 1])
+  }
+  for (const [base, incoming] of [[local, {}], [local, mapped], [{}, syncDiff.remapRemoteSyncEntityIds({}, remote)]]) {
+    const preview = syncDiff.buildSyncDiffPreview(base, incoming)
+    assert.equal(new Set(preview.items.filter(i => i.entity === 'books').map(i => i.id)).size, 2)
+    const result = syncDiff.applySyncDiffResolution(base, incoming, {})
+    assert.equal(result.books.length, 2)
+    for (const entity of ['chapters', 'bookmarks', 'rules']) {
+      assert.deepEqual(plain(result[entity].map(row => row.bookId)), plain(result.books.map(b => b.id)))
+    }
+  }
+  const first = library([copies[0]])
+  const second = library([{ ...copies[1], id: 1 }])
+  const combined = syncDiff.applySyncDiffResolution(first, syncDiff.remapRemoteSyncEntityIds(first, second), {})
+  assert.equal(combined.books.length, 2)
+  assert.equal(combined.chapters.length, 2)
+  const identical = library(copies.map(book => ({ ...book, contentSha256: copies[0].contentSha256 })))
+  assert.equal(syncDiff.applySyncDiffResolution(identical, {}, {}).books.length, 2)
+  const reversed = library(identical.books.slice().reverse().map((book, i) => ({ ...book, id: i + 1 })))
+  const repeated = syncDiff.remapRemoteSyncEntityIds(identical, reversed)
+  assert.deepEqual(plain(repeated.books.map(book => book.id)), [2, 1])
+  assert.equal(syncDiff.applySyncDiffResolution(identical, repeated, {}).books.length, 2)
+  const legacy = library(copies.map(({ contentSha256, ...book }) => book))
+  assert.equal(syncDiff.applySyncDiffResolution(legacy, {}, {}).books.length, 2)
+  const dropped = syncDiff.buildSyncDiffPreview(local, {}).items.find(i => i.entity === 'books')
+  assert.throws(() => syncDiff.applySyncDiffResolution(local, {}, { [dropped.id]: 'remote' }), /未保留/)
+  assert.throws(() => syncDiff.remapRemoteSyncEntityIds({}, { books: [copies[0], copies[0]] }), /重复/)
+
+  const localRow = { ...aliasedStats[0], durationSeconds: 60, charCount: 1200, updatedAt: 10 }
+  const cloudRow = { ...localRow, durationSeconds: 180, charCount: 1100, updatedAt: 20 }
+  const expected = { ...cloudRow, charCount: 1200 }
+  const left = { readingStats: [localRow] }
+  const right = { readingStats: [cloudRow] }
+  const statId = syncDiff.buildSyncDiffPreview(left, right).items[0].id
+  for (const [choice, row] of [['merge', expected], ['local', localRow], ['remote', cloudRow]]) {
+    assert.deepEqual(plain(syncDiff.applySyncDiffResolution(left, right, { [statId]: choice }).readingStats), [row])
+  }
+  assert.deepEqual(plain(syncDiff.applySyncDiffResolution(right, left, {}).readingStats), [expected])
+  assert.deepEqual(plain(syncDiff.applySyncDiffResolution(left, {
+    readingStats: [{ ...cloudRow, charCount: undefined }],
+  }, {}).readingStats), [expected])
+  assert.equal(syncDiff.applySyncDiffResolution(left, {
+    readingStats: [{ ...cloudRow, sourceDeviceId: 'desktop' }, { ...cloudRow, date: '2026-09-27' }],
+  }, {}).readingStats.length, 3)
+
+  // Exercise the actual WebDAV backup and restore entry points without touching a server.
+  const dav = globalThis.__logicTestWindow.electronAPI.webdav
+  const previous = dav.request
+  const files = new Map()
+  const puts = []
+  v8Store.settingsMap.value = diskEntities.settings
+  v8Store.books.value = diskEntities.books = []
+  v8Store.chapters.value = diskEntities.chapters = []
+  v8Store.readingStats.value = [{ ...cloudRow, bookIdentity: oldThreeBody }]
+  dav.request = async ({ method, url, body }) => {
+    const path = new URL(url).pathname.split('/Books/').pop()
+    if (method === 'GET') return files.has(path) ? { status: 200, data: files.get(path) } : { status: 404 }
+    if (method === 'PUT') { puts.push(path); files.set(path, body) }
+    return { status: 201 }
+  }
+  const initial = await v8Sync.incrementalBackupV8()
+  assert.equal(initial.success, true, initial.error)
+  v8Store.readingStats.value = [localRow]
+  const backup = await v8Sync.incrementalBackupV8()
+  assert.equal(backup.success, true, backup.error)
+  assert.deepEqual(JSON.parse(files.get('sync/readingStats.json')), [expected])
+  const restore = await v8Sync.incrementalRestoreV8()
+  assert.equal(restore.success, true, restore.error)
+  assert.deepEqual(plain(v8Store.readingStats.value), [expected])
+  puts.length = 0
+  assert.equal((await v8Sync.incrementalBackupV8()).success, true)
+  assert.deepEqual(puts, [])
+  const normalRequest = dav.request
+  for (const response of [{ status: 503 }, { status: 200, data: '{' }, { error: 'timeout' }]) {
+    dav.request = async req => req.url.endsWith('/sync/manifest.json') && req.method === 'GET'
+      ? response : normalRequest(req)
+    assert.equal((await v8Sync.incrementalBackupV8()).success, false)
+    assert.deepEqual(puts, [])
+  }
+  dav.request = async req => req.url.endsWith('/database/commit.json')
+    ? { status: 503 } : normalRequest(req)
+  assert.match((await v8Sync.fullRestoreV8()).error, /503/)
+  dav.request = normalRequest
+  files.delete('sync/manifest.json')
+  files.set('sync/books.json', JSON.stringify(copies))
+  assert.match((await v8Sync.incrementalBackupV8()).error, /停止覆盖/)
+  assert.deepEqual(puts, [])
+  files.clear()
+  // A full backup may have committed successfully before publishing its root mirrors.
+  for (const { method, url, body } of v8Requests) {
+    if (method !== 'PUT') continue
+    const path = new URL(url).pathname.split('/Books/').pop()
+    if (path.startsWith('snapshots/') || path === 'sync/commit.json') files.set(path, body)
+  }
+  const fromSnapshot = await v8Sync.incrementalBackupV8()
+  assert.equal(fromSnapshot.success, true, fromSnapshot.error)
+  assert.equal(JSON.parse(files.get('sync/books.json'))[0].title, 'Loaded book')
+  assert.deepEqual(JSON.parse(files.get('sync/readingStats.json')), [expected])
+  assert.equal((await v8Sync.previewSyncDiff()).success, true)
+  v8Store.readingStats.value = [{ ...localRow, charCount: 1500 }]
+  const applied = await v8Sync.applySyncResolution({ [statId]: 'merge' })
+  assert.equal(applied.success, true, applied.error)
+  assert.deepEqual(plain(v8Store.readingStats.value), [{ ...expected, charCount: 1500 }])
+  assert.deepEqual(JSON.parse(files.get('sync/readingStats.json')), plain(v8Store.readingStats.value))
+  dav.request = previous
+}
+
 const readingInsights = loadTsModule('src/utils/readingInsights.ts')
 const insightRows = [
   { date: '2026-01-01', bookIdentity: 'a', bookTitle: 'A', bookAuthor: 'AA', durationSeconds: 600, charCount: 3000, updatedAt: 1 },

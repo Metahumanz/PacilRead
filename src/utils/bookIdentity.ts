@@ -37,12 +37,15 @@ export function mergeReadingStatUpperBound<T extends IdentityItem & { durationSe
   incoming: T,
 ): { merged: T; changed: boolean } {
   // 旧新 key 可能是同一份累计快照。缺少事件 ID 时只取累计上界。
-  const newer = incoming.updatedAt > current.updatedAt ? incoming : current
+  // Some older snapshots omit charCount. Missing fields must not turn a
+  // valid cumulative value into NaN (serialized as null).
+  const count = (value: number) => Number.isFinite(Number(value)) ? Number(value) : 0
+  const newer = count(incoming.updatedAt) > count(current.updatedAt) ? incoming : current
   const merged: T = {
     ...newer,
-    durationSeconds: Math.max(current.durationSeconds, incoming.durationSeconds),
-    charCount: Math.max(current.charCount, incoming.charCount),
-    updatedAt: Math.max(current.updatedAt, incoming.updatedAt),
+    durationSeconds: Math.max(count(current.durationSeconds), count(incoming.durationSeconds)),
+    charCount: Math.max(count(current.charCount), count(incoming.charCount)),
+    updatedAt: Math.max(count(current.updatedAt), count(incoming.updatedAt)),
   }
   const changed = (
     merged.durationSeconds !== current.durationSeconds ||

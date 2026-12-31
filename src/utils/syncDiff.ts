@@ -1,3 +1,5 @@
+import { mergeReadingStatUpperBound } from './bookIdentity'
+
 export type SyncDiffEntity = 'books' | 'chapters' | 'rules' | 'themes' | 'bookmarks' | 'readingStats'
 export type SyncDiffStatus = 'local' | 'remote' | 'conflict' | 'unchanged'
 export type SyncResolutionChoice = 'local' | 'remote' | 'merge'
@@ -161,11 +163,74 @@ function indexByKey(entity: SyncDiffEntity, items: any[]): Map<string, any> {
     const key = getSyncItemKey(entity, item)
     if (!key) continue
     const existing = map.get(key)
-    if (!existing || getUpdatedAt(entity, item) >= getUpdatedAt(entity, existing)) {
+    if (existing && entity === 'readingStats') {
+      map.set(key, mergeReadingStatUpperBound(existing, item).merged)
+    } else if (!existing || getUpdatedAt(entity, item) >= getUpdatedAt(entity, existing)) {
       map.set(key, item)
     }
   }
   return map
+}
+
+// A reading identity groups editions for statistics. Shelf copies still need a
+// one-to-one match, including when two copies have identical file contents.
+function indexBooks(local: any[], remote: any[]) {
+  const groups = new Map<string, { left: any[]; right: any[] }>()
+  for (const [side, books] of [['left', local], ['right', remote]] as const) {
+    const seenIds = new Set<number>()
+    for (const book of books) {
+      const id = positiveId(book.id)
+      if (!id || seenIds.has(id)) throw new Error('书籍 ID 缺失或重复，无法安全合并书架')
+      seenIds.add(id)
+      const key = getSyncItemKey('books', book)
+      const group = groups.get(key) || { left: [], right: [] }
+      group[side].push(book)
+      groups.set(key, group)
+    }
+  }
+  const localMap = new Map<string, any>()
+  const remoteMap = new Map<string, any>()
+  for (const [key, { left, right }] of groups) {
+    const compatible = (a: any, b: any) =>
+      !a.contentSha256 || !b.contentSha256 || a.contentSha256 === b.contentSha256
+    if (left.length <= 1 && right.length <= 1 && (!left.length || !right.length || compatible(left[0], right[0]))) {
+      if (left.length) localMap.set(key, left[0])
+      if (right.length) remoteMap.set(key, right[0])
+      continue
+    }
+    const available = new Set(left)
+    const pending = new Set(right)
+    const copyKey = (book: any) => JSON.stringify([key, 'local', book.id])
+    for (const book of left) localMap.set(copyKey(book), book)
+    // Reserve strong matches before considering local IDs, which can be
+    // different on another device. Never pair contradictory content hashes.
+    const pair = (same: (a: any, b: any) => boolean) => {
+      for (const book of pending) {
+        const match = [...available].find(candidate => compatible(candidate, book) && same(candidate, book))
+        if (!match) continue
+        remoteMap.set(copyKey(match), book)
+        available.delete(match)
+        pending.delete(book)
+      }
+    }
+    const sameHash = (a: any, b: any) => Boolean(a.contentSha256 && a.contentSha256 === b.contentSha256)
+    const sameSource = (a: any, b: any) => Boolean(a.sourceFile && a.sourceFile === b.sourceFile)
+    const sameCreation = (a: any, b: any) => Boolean(a.createdAt && a.createdAt === b.createdAt)
+    pair((a, b) => sameHash(a, b) && sameSource(a, b))
+    pair((a, b) => sameHash(a, b) && sameCreation(a, b))
+    pair((a, b) => sameHash(a, b) && a.id === b.id)
+    pair(sameHash)
+    pair(sameSource)
+    pair(sameCreation)
+    pair((a, b) => a.id === b.id)
+    for (const book of pending) remoteMap.set(JSON.stringify([key, 'remote', book.id]), book)
+  }
+  return { localMap, remoteMap }
+}
+
+function indexPair(entity: SyncDiffEntity, local: any[], remote: any[]) {
+  if (entity === 'books') return indexBooks(local, remote)
+  return { localMap: indexByKey(entity, local), remoteMap: indexByKey(entity, remote) }
 }
 
 function positiveId(value: unknown): number | null {
@@ -199,23 +264,20 @@ export function remapRemoteSyncEntityIds(
 ): Partial<SyncEntityPayloads> {
   const localBooks = localEntities.books || []
   const remoteBooks = remoteEntities.books || []
-  const localBookByKey = indexByKey('books', localBooks)
+  const { localMap, remoteMap } = indexBooks(localBooks, remoteBooks)
+  const matches = new Map([...remoteMap].map(([key, book]) => [book, localMap.get(key)]))
   const usedBookIds = new Set(localBooks.map((book) => positiveId(book?.id)).filter((id): id is number => id !== null))
   const nextBookId = { value: maxEntityId(localBooks, remoteBooks) + 1 }
   const remoteBookIdMap = new Map<number, number>()
-  const assignedBookKeyIds = new Map<string, number>()
 
   const books = remoteBooks.map((book) => {
-    const key = getSyncItemKey('books', book)
     const remoteId = positiveId(book?.id)
-    const localMatch = localBookByKey.get(key)
-    let mappedId = positiveId(localMatch?.id) || assignedBookKeyIds.get(key) || null
+    let mappedId = positiveId(matches.get(book)?.id)
     if (!mappedId && remoteId && !usedBookIds.has(remoteId)) {
       mappedId = remoteId
       usedBookIds.add(mappedId)
     }
     if (!mappedId) mappedId = nextAvailableId(usedBookIds, nextBookId)
-    if (key) assignedBookKeyIds.set(key, mappedId)
     if (remoteId) remoteBookIdMap.set(remoteId, mappedId)
     return { ...book, id: mappedId }
   })
@@ -291,8 +353,7 @@ export function buildSyncDiffPreview(
   }
 
   for (const entity of ENTITIES) {
-    const localMap = indexByKey(entity, localEntities[entity] || [])
-    const remoteMap = indexByKey(entity, remoteEntities[entity] || [])
+    const { localMap, remoteMap } = indexPair(entity, localEntities[entity] || [], remoteEntities[entity] || [])
     const keys = new Set([...localMap.keys(), ...remoteMap.keys()])
 
     for (const key of keys) {
@@ -313,7 +374,9 @@ export function buildSyncDiffPreview(
         key,
         status,
         title: getTitle(entity, source, key),
-        description: getDescription(entity, source),
+        description: entity === 'books' && key !== getSyncItemKey(entity, source)
+          ? `${getDescription(entity, source)} · ${source.sourceDisplayName || source.sourceFile || '副本'} (#${source.id})`
+          : getDescription(entity, source),
         localUpdatedAt: getUpdatedAt(entity, local),
         remoteUpdatedAt: getUpdatedAt(entity, remote),
         fields: status === 'conflict' ? diffFields(entity, local, remote) : [],
@@ -348,6 +411,7 @@ function chooseItemForEntity(entity: SyncDiffEntity, local: any, remote: any, ch
   if (choice !== 'merge') return chooseItem(local, remote, choice)
   if (!local) return remote ?? null
   if (!remote) return local ?? null
+  if (entity === 'readingStats') return mergeReadingStatUpperBound(local, remote).merged
   return getUpdatedAt(entity, remote) > getUpdatedAt(entity, local) ? remote : local
 }
 
@@ -359,8 +423,7 @@ export function applySyncDiffResolution(
   const result = {} as SyncEntityPayloads
 
   for (const entity of ENTITIES) {
-    const localMap = indexByKey(entity, localEntities[entity] || [])
-    const remoteMap = indexByKey(entity, remoteEntities[entity] || [])
+    const { localMap, remoteMap } = indexPair(entity, localEntities[entity] || [], remoteEntities[entity] || [])
     const keys = new Set([...localMap.keys(), ...remoteMap.keys()])
     const merged: any[] = []
 
@@ -385,5 +448,14 @@ export function applySyncDiffResolution(
     })
   }
 
+  // A manual one-sided choice can exclude a book while keeping its children.
+  // Reject that selection before persisting either side.
+  const selectedIds = new Set(result.books.map(book => positiveId(book.id)))
+  const excludedIds = new Set([...(localEntities.books || []), ...(remoteEntities.books || [])]
+    .map(book => positiveId(book.id)).filter(id => id && !selectedIds.has(id)))
+  if (excludedIds.size && [result.chapters, result.rules, result.bookmarks].some(rows =>
+    rows.some(row => excludedIds.has(positiveId(row.bookId))))) {
+    throw new Error('所选章节、规则或书签关联的书籍未保留，请调整同步选择')
+  }
   return result
 }
