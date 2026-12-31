@@ -7,7 +7,10 @@ import type { PlatformGlassInfo } from '../src/utils/platformGlass'
 interface MacosLiquidGlassAddon {
   isSupported(): boolean
   getStatus(): { supported: boolean; className: string; osVersion: string }
-  applyToWindow(handleBuffer: Buffer, options?: { dark?: boolean; cornerRadius?: number; style?: 'regular' | 'clear' }): boolean
+  applyToWindow(
+    handleBuffer: Buffer,
+    options?: { dark?: boolean; cornerRadius?: number; style?: 'regular' | 'clear'; variant?: number }
+  ): boolean
   updateAppearance(handleBuffer: Buffer, dark: boolean): boolean
   setGlassVisible?(handleBuffer: Buffer, visible: boolean): boolean
 }
@@ -65,7 +68,7 @@ export function applyNativeLiquidGlass(win: BrowserWindow, dark: boolean): boole
       return false
     }
     const handle = win.getNativeWindowHandle()
-    const applied = Boolean(addon.applyToWindow(handle, { dark, style: 'regular', cornerRadius: 0 }))
+    const applied = Boolean(addon.applyToWindow(handle, { dark, style: 'regular', cornerRadius: 0, variant: 16 }))
     nativeLiquidGlassActive = applied
     return applied
   } catch (error) {
@@ -97,7 +100,11 @@ export function setNativeLiquidGlassVisible(win: BrowserWindow | null, visible: 
   try {
     const addon = loadMacosGlassAddon()
     if (!addon || typeof addon.setGlassVisible !== 'function') return false
-    return Boolean(addon.setGlassVisible(win.getNativeWindowHandle(), visible))
+    const updated = Boolean(addon.setGlassVisible(win.getNativeWindowHandle(), visible))
+    if (updated && visible && !win.webContents.isDestroyed()) {
+      win.webContents.invalidate()
+    }
+    return updated
   } catch {
     return false
   }

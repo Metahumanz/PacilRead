@@ -209,7 +209,7 @@ onMounted(() => {
             v-model="searchQuery"
             type="text"
             placeholder="搜索书名、章节或摘要..."
-            class="app-input glass-floating-surface modern-ctrl-md w-full !rounded-full pl-9 pr-9 text-[13px]"
+            class="app-input modern-ctrl-md w-full !rounded-full pl-9 pr-9 text-[13px]"
           />
           <button
             v-if="searchQuery"

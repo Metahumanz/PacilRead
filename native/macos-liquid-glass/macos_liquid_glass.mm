@@ -1,6 +1,8 @@
 #import <Cocoa/Cocoa.h>
 #import <objc/message.h>
+#import <objc/runtime.h>
 #include <node_api.h>
+#include <cctype>
 #include <cstring>
 #include <string>
 
@@ -85,10 +87,50 @@ void ApplyAppearanceToGlassView(NSView *glassView, bool dark) {
   }
 }
 
+SEL SetterFromKey(const std::string &key, bool privateVariant) {
+  std::string name;
+  if (privateVariant) {
+    if (!key.empty() && key.front() != '_') {
+      name = "_" + key;
+    } else {
+      name = key;
+    }
+    name = "set" + name;
+  } else {
+    if (key.empty()) return nil;
+    name = "set";
+    name += static_cast<char>(std::toupper(static_cast<unsigned char>(key[0])));
+    name += key.substr(1);
+  }
+  name += ":";
+  return sel_registerName(name.c_str());
+}
+
+SEL ResolveSetter(id obj, const char *cKey) {
+  if (!obj || !cKey) return nil;
+  std::string key(cKey);
+  if (key.empty()) return nil;
+  SEL sel = SetterFromKey(key, true);
+  if ([obj respondsToSelector:sel]) return sel;
+  sel = SetterFromKey(key, false);
+  if ([obj respondsToSelector:sel]) return sel;
+  return nil;
+}
+
+void ApplyIntProperty(id obj, const char *key, long long value) {
+  SEL sel = ResolveSetter(obj, key);
+  if (sel && [obj respondsToSelector:sel]) {
+    ((void (*)(id, SEL, long long))objc_msgSend)(obj, sel, value);
+  }
+}
+
 void ConfigureGlassViewProperties(
     NSView *glassView,
     NSInteger styleValue,
     double cornerRadius,
+    long long variant,
+    long long scrim,
+    long long subdued,
     bool hasTint,
     double tintR,
     double tintG,
@@ -101,10 +143,33 @@ void ConfigureGlassViewProperties(
     ((void (*)(id, SEL, NSInteger))objc_msgSend)(glassView, setStyleSel, styleValue);
   }
 
+  if (variant >= 0) {
+    ApplyIntProperty(glassView, "variant", variant);
+  }
+  if (scrim >= 0) {
+    if (ResolveSetter(glassView, "scrimState")) {
+      ApplyIntProperty(glassView, "scrimState", scrim);
+    } else {
+      ApplyIntProperty(glassView, "scrim", scrim);
+    }
+  }
+  if (subdued >= 0) {
+    if (ResolveSetter(glassView, "subduedState")) {
+      ApplyIntProperty(glassView, "subduedState", subdued);
+    } else {
+      ApplyIntProperty(glassView, "subdued", subdued);
+    }
+  }
+
   SEL setCornerRadiusSel = NSSelectorFromString(@"setCornerRadius:");
   if ([glassView respondsToSelector:setCornerRadiusSel]) {
     ((void (*)(id, SEL, CGFloat))objc_msgSend)(
         glassView, setCornerRadiusSel, static_cast<CGFloat>(cornerRadius));
+  }
+  if (cornerRadius > 0.0) {
+    glassView.wantsLayer = YES;
+    glassView.layer.cornerRadius = static_cast<CGFloat>(cornerRadius);
+    glassView.layer.masksToBounds = YES;
   }
 
   SEL setTintColorSel = NSSelectorFromString(@"setTintColor:");
@@ -138,6 +203,18 @@ double ReadDoubleOption(napi_env env, napi_value obj, const char *key, double fa
   double result = fallback;
   if (napi_get_value_double(env, val, &result) != napi_ok) return fallback;
   return result;
+}
+
+long long ReadInt64Option(napi_env env, napi_value obj, const char *key, long long fallback) {
+  napi_valuetype type = napi_undefined;
+  if (napi_typeof(env, obj, &type) != napi_ok || type != napi_object) return fallback;
+  bool hasProp = false;
+  if (napi_has_named_property(env, obj, key, &hasProp) != napi_ok || !hasProp) return fallback;
+  napi_value val;
+  if (napi_get_named_property(env, obj, key, &val) != napi_ok) return fallback;
+  int64_t result = fallback;
+  if (napi_get_value_int64(env, val, &result) != napi_ok) return fallback;
+  return static_cast<long long>(result);
 }
 
 std::string ReadStringOption(napi_env env, napi_value obj, const char *key, const char *fallback) {
@@ -204,10 +281,16 @@ napi_value ApplyToWindow(napi_env env, napi_callback_info info) {
   bool dark = false;
   double cornerRadius = 0.0;
   std::string styleStr = "regular";
+  long long variant = -1;
+  long long scrim = -1;
+  long long subdued = -1;
   if (argc >= 2 && argv[1] != nullptr) {
     dark = ReadBoolOption(env, argv[1], "dark", false);
     cornerRadius = ReadDoubleOption(env, argv[1], "cornerRadius", 0.0);
     styleStr = ReadStringOption(env, argv[1], "style", "regular");
+    variant = ReadInt64Option(env, argv[1], "variant", -1);
+    scrim = ReadInt64Option(env, argv[1], "scrim", -1);
+    subdued = ReadInt64Option(env, argv[1], "subdued", -1);
   }
   NSInteger styleValue = (styleStr == "clear") ? 1 : 0;
 
@@ -224,11 +307,6 @@ napi_value ApplyToWindow(napi_env env, napi_callback_info info) {
     @autoreleasepool {
       if (contentView == nil) return;
 
-      if (window != nil) {
-        [window setOpaque:NO];
-        [window setBackgroundColor:[NSColor clearColor]];
-      }
-
       NSView *glassView = FindExistingGlassView(contentView);
       if (glassView == nil) {
         id instance = [[glassClass alloc] initWithFrame:[contentView bounds]];
@@ -239,10 +317,14 @@ napi_value ApplyToWindow(napi_env env, napi_callback_info info) {
         [contentView addSubview:glassView positioned:NSWindowBelow relativeTo:nil];
       } else {
         [glassView setFrame:[contentView bounds]];
+        [glassView removeFromSuperview];
+        [contentView addSubview:glassView positioned:NSWindowBelow relativeTo:nil];
       }
 
-      ConfigureGlassViewProperties(glassView, styleValue, cornerRadius, false, 0, 0, 0, 0);
+      ConfigureGlassViewProperties(
+          glassView, styleValue, cornerRadius, variant, scrim, subdued, false, 0, 0, 0, 0);
       ApplyAppearanceToGlassView(glassView, dark);
+      [contentView setNeedsDisplay:YES];
       applied = true;
     }
   });
@@ -319,18 +401,9 @@ napi_value SetGlassVisible(napi_env env, napi_callback_info info) {
     @autoreleasepool {
       NSView *glassView = FindExistingGlassView(contentView);
       if (glassView != nil) {
-        if (!visible) {
-          [glassView setHidden:YES];
-          if (window != nil) {
-            [window setOpaque:YES];
-            [window setBackgroundColor:[NSColor windowBackgroundColor]];
-          }
-        } else {
-          if (window != nil) {
-            [window setOpaque:NO];
-            [window setBackgroundColor:[NSColor clearColor]];
-          }
-          [glassView setHidden:NO];
+        [glassView setHidden:(visible ? NO : YES)];
+        if (visible) {
+          [contentView setNeedsDisplay:YES];
         }
         updated = true;
       }

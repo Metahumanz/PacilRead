@@ -22,9 +22,9 @@ defineProps<{
     <aside
       v-if="!useBottomNav"
       :class="[
-        'modern-sidebar flex flex-col shrink-0 z-10 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+        'modern-sidebar flex flex-col shrink-0 z-10 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
         isMacOS ? 'pt-[48px]' : 'pt-3',
-        effectiveSidebarCollapsed ? 'w-[64px]' : 'w-[232px]'
+        effectiveSidebarCollapsed ? (isMacOS ? 'w-[86px]' : 'w-[64px]') : 'w-[232px]'
       ]"
     >
       <div
@@ -60,7 +60,7 @@ defineProps<{
           :class="[
             'modern-nav-item',
             item.active ? 'is-active' : '',
-            effectiveSidebarCollapsed ? 'justify-center px-0' : ''
+            effectiveSidebarCollapsed ? '!w-11 mx-auto justify-center px-0' : ''
           ]"
           @click="item.select"
         >
@@ -87,7 +87,7 @@ defineProps<{
           :class="[
             'modern-nav-item',
             item.active ? 'is-active' : '',
-            effectiveSidebarCollapsed ? 'justify-center px-0' : ''
+            effectiveSidebarCollapsed ? '!w-11 mx-auto justify-center px-0' : ''
           ]"
           @click="item.select"
         >
@@ -109,7 +109,7 @@ defineProps<{
     <!-- Layered Main Surface -->
     <main
       :class="[
-        'modern-main-surface flex-1 min-w-0 relative z-0 flex flex-col transition-all duration-200',
+        'modern-main-surface flex-1 min-w-0 relative z-0 flex flex-col',
         isMacOS
           ? 'rounded-none mt-0'
           : isWindowMaximized || useBottomNav

@@ -296,7 +296,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
           v-model="searchQuery"
           type="text"
           placeholder="搜索书名、作者或标签..."
-          class="app-input glass-floating-surface modern-ctrl-md w-full !rounded-full pl-9 pr-9 text-[13px]"
+          class="app-input modern-ctrl-md w-full !rounded-full pl-9 pr-9 text-[13px]"
         />
         <button
           v-if="searchQuery"
@@ -674,7 +674,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
         class="app-card app-card-hover overflow-hidden flex flex-col border-dashed disabled:opacity-50 text-center"
         @click="addBook"
       >
-        <div class="aspect-[3/4.2] w-full flex flex-col items-center justify-center gap-2.5 bg-[color-mix(in_srgb,var(--app-surface-secondary)_55%,transparent)]">
+        <div class="aspect-[3/4.2] w-full flex flex-col items-center justify-center gap-2.5 bg-[color-mix(in_srgb,var(--app-surface-secondary)_55%,transparent)] border-b border-[color-mix(in_srgb,var(--app-border)_75%,transparent)]">
           <div class="w-11 h-11 rounded-full bg-[var(--app-accent-soft)] text-[var(--app-accent)] flex items-center justify-center">
             <AppIcon v-if="importing" name="loader" :size="19" class="animate-spin" />
             <AppIcon v-else name="plus" :size="20" />

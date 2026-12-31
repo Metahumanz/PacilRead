@@ -310,12 +310,16 @@ export function createWindow(): void {
     autoHideMenuBar: !isMac,
     titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
     ...(isMac
-      ? {
-          trafficLightPosition: { x: 16, y: 17 },
-          vibrancy: isOffscreenQa || wantsNativeGlass ? undefined : ('under-window' as const),
-          visualEffectState: 'followWindow' as const,
-          ...(wantsNativeGlass ? { backgroundColor: '#00000000' } : {}),
-        }
+      ? wantsNativeGlass
+        ? {
+            trafficLightPosition: { x: 16, y: 17 },
+            transparent: true,
+          }
+        : {
+            trafficLightPosition: { x: 16, y: 17 },
+            vibrancy: isOffscreenQa ? undefined : ('under-window' as const),
+            visualEffectState: 'followWindow' as const,
+          }
       : {}),
     icon: windowIcon,
     backgroundMaterial: isWin ? readPersistedWinBackgroundMaterial() : 'none',
@@ -350,6 +354,12 @@ export function createWindow(): void {
   mainWindow.on('close', saveBounds)
   mainWindow.on('closed', () => { mainWindow = null })
   mainWindow.webContents.on('did-finish-load', () => notifyDisplayRefreshRate(true))
+  mainWindow.webContents.once('did-finish-load', () => {
+    if (wantsNativeGlass && mainWindow && !mainWindow.isDestroyed()) {
+      applyNativeLiquidGlass(mainWindow, nativeTheme.shouldUseDarkColors)
+      mainWindow.setWindowButtonVisibility(true)
+    }
+  })
   
   // Send window state to renderer for custom window controls
   mainWindow.on('maximize', () => mainWindow?.webContents.send('win:isMaximized', true))
