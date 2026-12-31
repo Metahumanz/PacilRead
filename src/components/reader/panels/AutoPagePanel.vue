@@ -36,7 +36,7 @@ const setFlipSpeed = (speed: 'fast' | 'medium' | 'slow') => {
       </div>
     </div>
     <div class="flex justify-center mt-4">
-      <button @click="$emit('toggle')" class="px-8 py-3 rounded-xl font-bold transition-all shadow-lg" :class="autoPageActive ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30' : 'bg-indigo-600/20 text-indigo-400 hover:bg-indigo-600/30 border border-indigo-500/30'">
+      <button @click="$emit('toggle')" class="reader-primary-cta px-8 py-3 rounded-xl font-bold transition-all shadow-lg" :class="autoPageActive ? 'is-active bg-red-500/20 text-red-500 hover:bg-red-500/30' : 'bg-indigo-600/20 text-indigo-400 hover:bg-indigo-600/30 border border-indigo-500/30'">
         {{ autoPageActive ? '⏹ 停止自动翻页' : '▶ 开始自动翻页' }}
       </button>
     </div>

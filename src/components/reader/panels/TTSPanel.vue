@@ -116,7 +116,7 @@ const setTimerMode = (mode: 'slider' | 'precise') => {
     <div v-if="ttsActive && sleepRemainingMs > 0" class="timer-remaining">剩余 {{ remainingLabel }}</div>
     <div class="sp-divider"></div>
     <div class="flex justify-center mt-4 mb-2">
-      <button @click="$emit('start')" class="px-8 py-3 rounded-xl font-bold transition-all shadow-lg bg-violet-600/20 text-violet-400 hover:bg-violet-600/30 hover:text-violet-300 border border-violet-500/30" v-if="!ttsActive">
+      <button @click="$emit('start')" class="reader-primary-cta px-8 py-3 rounded-xl font-bold transition-all shadow-lg bg-violet-600/20 text-violet-400 hover:bg-violet-600/30 hover:text-violet-300 border border-violet-500/30" v-if="!ttsActive">
         ▶ 开始听书
       </button>
       <div v-else class="playback-actions">

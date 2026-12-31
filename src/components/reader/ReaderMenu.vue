@@ -283,74 +283,76 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
       />
 
       <div class="m-bottom-stack" @click.stop>
-        <!-- Tier 1: Contents, Chapter/Page Info, Reader Options -->
-        <div class="m-bottom-card r-modern-surface m-bottom-row m-info-row">
-          <div class="flex items-center justify-start shrink-0">
-            <button
-              type="button"
-              class="r-ctrl-btn"
-              :class="{ active: showToc }"
-              @click="openPanel('toc', $event)"
-            >
-              <AppIcon name="menu" :size="14" />
-              <span>目录</span>
-            </button>
-          </div>
+        <div class="m-bottom-dock r-modern-surface">
+          <!-- Tier 1: Contents, Chapter/Page Info, Reader Options -->
+          <div class="m-bottom-row m-info-row">
+            <div class="flex items-center justify-start shrink-0">
+              <button
+                type="button"
+                class="r-ctrl-btn"
+                :class="{ active: showToc }"
+                @click="openPanel('toc', $event)"
+              >
+                <AppIcon name="menu" :size="14" />
+                <span>目录</span>
+              </button>
+            </div>
 
-          <div class="flex flex-1 flex-col items-center justify-center text-center min-w-0 gap-0.5">
-            <span class="truncate max-w-[360px] text-[13px] font-semibold text-[var(--app-text)]">
-              {{ currentChapterTitle || book?.title }}
-            </span>
-            <div class="flex items-center justify-center gap-2 text-[11.5px] font-medium tabular-nums text-[var(--app-text-muted)]">
-              <span>第 {{ currentChapterIndex + 1 }}/{{ chapters.length }} 章</span>
-              <span>·</span>
-              <span>第 {{ currentPage + 1 }}/{{ totalPages }} 页</span>
+            <div class="flex flex-1 flex-col items-center justify-center text-center min-w-0 gap-0.5">
+              <span class="truncate max-w-[360px] text-[13px] font-semibold text-[var(--app-text)]">
+                {{ currentChapterTitle || book?.title }}
+              </span>
+              <div class="flex items-center justify-center gap-2 text-[11.5px] font-medium tabular-nums text-[var(--app-text-muted)]">
+                <span>第 {{ currentChapterIndex + 1 }}/{{ chapters.length }} 章</span>
+                <span>·</span>
+                <span>第 {{ currentPage + 1 }}/{{ totalPages }} 页</span>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end shrink-0">
+              <button
+                type="button"
+                class="r-ctrl-btn"
+                :class="{ active: showReaderOptions }"
+                @click="openPanel('readerOptions', $event)"
+              >
+                <AppIcon name="settings" :size="14" />
+                <span>设置</span>
+              </button>
             </div>
           </div>
 
-          <div class="flex items-center justify-end shrink-0">
+          <!-- Tier 2: Chapter Navigation & Progress Slider -->
+          <div class="m-bottom-row m-bot-row">
             <button
               type="button"
-              class="r-ctrl-btn"
-              :class="{ active: showReaderOptions }"
-              @click="openPanel('readerOptions', $event)"
+              class="r-ctrl-btn shrink-0"
+              :disabled="currentChapterIndex === 0"
+              @click="$emit('go-to-chapter', currentChapterIndex - 1)"
             >
-              <AppIcon name="settings" :size="14" />
-              <span>设置</span>
+              <AppIcon name="skip-back" :size="14" />
+              <span>上一章</span>
+            </button>
+            <div class="m-prog">
+              <input
+                type="range"
+                min="0"
+                :max="sliderMax"
+                :value="sliderValue"
+                class="m-slider"
+                @input="(e: any) => $emit('slider-input', parseInt(e.target.value))"
+              >
+            </div>
+            <button
+              type="button"
+              class="r-ctrl-btn shrink-0"
+              :disabled="currentChapterIndex >= chapters.length - 1"
+              @click="$emit('go-to-chapter', currentChapterIndex + 1)"
+            >
+              <span>下一章</span>
+              <AppIcon name="skip-forward" :size="14" />
             </button>
           </div>
-        </div>
-
-        <!-- Tier 2: Chapter Navigation & Progress Slider -->
-        <div class="m-bottom-card r-modern-surface m-bottom-row m-bot-row">
-          <button
-            type="button"
-            class="r-ctrl-btn shrink-0"
-            :disabled="currentChapterIndex === 0"
-            @click="$emit('go-to-chapter', currentChapterIndex - 1)"
-          >
-            <AppIcon name="skip-back" :size="14" />
-            <span>上一章</span>
-          </button>
-          <div class="m-prog">
-            <input
-              type="range"
-              min="0"
-              :max="sliderMax"
-              :value="sliderValue"
-              class="m-slider"
-              @input="(e: any) => $emit('slider-input', parseInt(e.target.value))"
-            >
-          </div>
-          <button
-            type="button"
-            class="r-ctrl-btn shrink-0"
-            :disabled="currentChapterIndex >= chapters.length - 1"
-            @click="$emit('go-to-chapter', currentChapterIndex + 1)"
-          >
-            <span>下一章</span>
-            <AppIcon name="skip-forward" :size="14" />
-          </button>
         </div>
       </div>
     </template>
@@ -477,23 +479,22 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
 .m-slider::-webkit-slider-thumb { -webkit-appearance:none; width:20px; height:20px; background:white; border:3px solid #3b82f6; border-radius:50%; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.3); }
 .m-info { display:flex; align-items:center; padding:10px 18px; font-size:12px; color:rgba(255,255,255,0.55); font-weight:600; background:rgba(15,23,42,0.92); backdrop-filter:blur(20px); gap:12px; flex-wrap:wrap; border:1px solid rgba(255,255,255,0.08); border-radius:16px; box-shadow:0 18px 45px rgba(0,0,0,0.24); }
 
-/* Modern adaptive floating bars & iOS-aligned restrained frosted glass surfaces */
+/* Modern adaptive floating bars & iOS-aligned Liquid Glass surfaces */
 .menu-ov.is-modern .r-modern-surface {
-  background: color-mix(in srgb, var(--app-surface-raised) 82%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.54);
-  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.58);
+  border: 0.5px solid rgba(255, 255, 255, 0.72);
+  border-radius: 24px;
   box-shadow:
-    0 0 0 0.5px color-mix(in srgb, var(--app-border) 78%, transparent),
-    0 12px 32px rgba(15, 23, 42, 0.12),
-    0 2px 6px rgba(15, 23, 42, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.76);
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    0 12px 32px rgba(15, 23, 42, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(28px) saturate(195%) brightness(1.04);
+  -webkit-backdrop-filter: blur(28px) saturate(195%) brightness(1.04);
 }
 
 .menu-ov.is-modern .m-top.r-modern-top {
   margin: 16px 20px 0;
-  padding: 8px 16px;
+  padding: 8px 14px;
   min-height: 52px;
   flex-wrap: nowrap;
   gap: 12px;
@@ -520,23 +521,23 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
 
 .menu-ov.is-modern .r-pill-group {
   height: 36px;
-  padding: 1px;
+  padding: 2px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  background: color-mix(in srgb, var(--app-text) 6%, transparent);
-  border: 1px solid color-mix(in srgb, var(--app-border) 82%, transparent);
+  background: color-mix(in srgb, var(--app-text) 5.5%, transparent);
+  border: 0.75px solid rgba(255, 255, 255, 0.42);
   box-sizing: border-box;
 }
 
 .menu-ov.is-modern .r-pill-group-overflow {
-  padding: 1px 2px;
+  padding: 2px 3px;
 }
 
 .menu-ov.is-modern .r-icon-btn {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
   border: none;
   background: transparent;
@@ -581,8 +582,8 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  background: color-mix(in srgb, var(--app-text) 6%, transparent);
-  border: 1px solid color-mix(in srgb, var(--app-border) 82%, transparent);
+  background: color-mix(in srgb, var(--app-text) 5.5%, transparent);
+  border: 0.75px solid rgba(255, 255, 255, 0.42);
   color: var(--app-text);
   transition: background var(--app-motion), border-color var(--app-motion), color var(--app-motion), transform 120ms ease-out, opacity 120ms ease-out;
   box-sizing: border-box;
@@ -617,7 +618,10 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
   border-radius: 999px;
 }
 
-.menu-ov.is-modern .m-bottom-card {
+.menu-ov.is-modern .m-bottom-dock {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   color: var(--app-text-secondary);
 }
 
@@ -634,7 +638,8 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
 }
 
 .menu-ov.is-modern .m-bot-row {
-  padding: 10px 16px;
+  padding: 9px 16px 11px;
+  border-top: 1px solid color-mix(in srgb, var(--app-border) 48%, transparent);
 }
 
 .menu-ov.is-modern .m-slider {

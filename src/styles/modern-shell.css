@@ -42,17 +42,24 @@
 }
 
 :root[data-ui-mode="modern"][data-platform="mac"][data-native-liquid-glass="true"] .app-shell {
+  background: var(--app-surface);
+}
+
+:root[data-ui-mode="modern"][data-platform="mac"][data-native-liquid-glass="true"] .app-shell:has(.modern-sidebar) {
   background: transparent;
 }
 
 :root[data-ui-mode="modern"][data-platform="mac"][data-native-liquid-glass="true"] .modern-sidebar {
-  background: color-mix(in srgb, var(--app-surface-secondary) 12%, transparent);
-  border-right: 1px solid color-mix(in srgb, var(--app-border) 50%, transparent);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.26);
+  border-right: 1px solid color-mix(in srgb, var(--app-border) 55%, transparent);
+  box-shadow: none;
 }
 
 :root[data-ui-mode="modern"][data-platform="mac"][data-app-bucket="dark"][data-native-liquid-glass="true"] .modern-sidebar {
-  background: color-mix(in srgb, var(--app-surface-secondary) 16%, transparent);
-  border-right: 1px solid color-mix(in srgb, rgba(255, 255, 255, 0.14) 70%, transparent);
+  background: rgba(20, 22, 28, 0.22);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: none;
 }
 
 :root[data-ui-mode="modern"][data-platform="mac"][data-native-liquid-glass="true"] .modern-main-surface {
@@ -258,7 +265,7 @@
   -webkit-backdrop-filter: blur(24px) saturate(165%);
 }
 
-/* Unified Modern Dialog Chrome & iOS/Android Spring Motion */
+/* Unified Modern Dialog Chrome & Apple Critically-Damped Spring Motion */
 :root[data-ui-mode="modern"] .modern-dialog-card {
   border-radius: 20px;
   background: var(--app-surface-raised);
@@ -267,11 +274,10 @@
     0 24px 64px rgba(15, 23, 42, 0.22),
     0 4px 16px rgba(15, 23, 42, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.45);
-  animation: modernDialogIn 260ms cubic-bezier(0.32, 1.32, 0.56, 1) forwards;
 }
 
 :root[data-ui-mode="modern"] .app-modal-backdrop.fade-enter-active {
-  transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root[data-ui-mode="modern"] .app-modal-backdrop.fade-leave-active {
@@ -279,23 +285,21 @@
 }
 
 :root[data-ui-mode="modern"] .app-modal-backdrop.fade-enter-active .modern-dialog-card {
-  animation: none;
-  transition: transform 280ms cubic-bezier(0.32, 1.32, 0.56, 1), opacity 200ms ease-out;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out;
 }
 
 :root[data-ui-mode="modern"] .app-modal-backdrop.fade-leave-active .modern-dialog-card {
-  animation: none;
-  transition: transform 165ms cubic-bezier(0.4, 0, 1, 1), opacity 145ms ease-in;
+  transition: transform 170ms cubic-bezier(0.4, 0, 1, 1), opacity 140ms ease-in;
 }
 
 :root[data-ui-mode="modern"] .app-modal-backdrop.fade-enter-from .modern-dialog-card {
   opacity: 0;
-  transform: translateY(14px) scale(0.88);
+  transform: translate3d(0, 36px, 0) scale(0.96);
 }
 
 :root[data-ui-mode="modern"] .app-modal-backdrop.fade-leave-to .modern-dialog-card {
   opacity: 0;
-  transform: translateY(8px) scale(0.91);
+  transform: translate3d(0, 22px, 0) scale(0.97);
 }
 
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .modern-dialog-card {
@@ -339,22 +343,7 @@
   color: #ffffff;
 }
 
-@keyframes modernDialogIn {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.9);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  :root[data-ui-mode="modern"] .modern-dialog-card {
-    animation: none;
-  }
-
   :root[data-ui-mode="modern"] .app-modal-backdrop.fade-enter-active,
   :root[data-ui-mode="modern"] .app-modal-backdrop.fade-leave-active,
   :root[data-ui-mode="modern"] .app-modal-backdrop.fade-enter-active .modern-dialog-card,
@@ -437,49 +426,206 @@
   background: color-mix(in srgb, var(--app-text-muted) 46%, transparent);
 }
 
-/* Modern Reader Chrome & Panels (macOS traffic-light clearance + iOS restrained frosted glass) */
+/* Modern Reader Chrome & Panels (macOS traffic-light clearance + iOS PacilGlass 4-quadrant adaptive glass) */
 :root[data-ui-mode="modern"][data-platform="mac"] .menu-ov.is-modern:not(.is-immersive) .m-top.r-modern-top {
   margin-top: 40px;
 }
 
-:root[data-ui-mode="modern"][data-app-bucket="dark"] .menu-ov.is-modern .r-modern-surface {
+/* Dark UI inner pill/button borders aligned with iOS ReaderMenuButtonSurface */
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .menu-ov.is-modern .r-pill-group,
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .menu-ov.is-modern .r-ctrl-btn {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Light UI + Light paper */
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="false"] .menu-ov.is-modern .r-modern-surface {
+  background: rgba(255, 255, 255, 0.58);
+  border: 0.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    0 12px 32px rgba(15, 23, 42, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(28px) saturate(195%) brightness(1.04);
+  -webkit-backdrop-filter: blur(28px) saturate(195%) brightness(1.04);
+}
+
+/* Light UI + Dark paper */
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="true"] .menu-ov.is-modern .r-modern-surface {
+  background: color-mix(in srgb, var(--app-surface-raised) 74%, transparent);
+  border: 0.5px solid rgba(255, 255, 255, 0.42);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(28px) saturate(185%) brightness(1.02);
+  -webkit-backdrop-filter: blur(28px) saturate(185%) brightness(1.02);
+}
+
+/* Dark UI + Dark paper */
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="true"] .menu-ov.is-modern .r-modern-surface {
+  background: color-mix(in srgb, var(--app-surface-raised) 64%, transparent);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(30px) saturate(195%) brightness(1.06);
+  -webkit-backdrop-filter: blur(30px) saturate(195%) brightness(1.06);
+}
+
+/* Dark UI + Light paper */
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="false"] .menu-ov.is-modern .r-modern-surface {
   background: color-mix(in srgb, var(--app-surface-raised) 78%, transparent);
-  border-color: rgba(255, 255, 255, 0.14);
+  border: 0.5px solid rgba(255, 255, 255, 0.18);
   box-shadow:
-    0 0 0 0.5px rgba(0, 0, 0, 0.45),
-    0 16px 40px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(22px) saturate(175%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
+    0 16px 40px rgba(15, 23, 42, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+  backdrop-filter: blur(28px) saturate(185%) brightness(1.04);
+  -webkit-backdrop-filter: blur(28px) saturate(185%) brightness(1.04);
 }
 
-:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader .selection-action-menu,
-:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader .bookmark-toast {
-  background: color-mix(in srgb, var(--app-surface-raised) 82%, transparent);
-  border-color: rgba(255, 255, 255, 0.14);
+/* Selection Menu & Bookmark Toast 4-quadrant adaptive glass + clearance */
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader .bookmark-toast {
+  top: 24px;
+}
+
+:root[data-ui-mode="modern"][data-platform="mac"] .reader-root.is-modern-reader .bookmark-toast {
+  top: 52px;
+}
+
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader .bookmark-toast.is-menu-open {
+  top: 82px;
+}
+
+:root[data-ui-mode="modern"][data-platform="mac"] .reader-root.is-modern-reader .bookmark-toast.is-menu-open {
+  top: 108px;
+}
+
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="false"] .selection-action-menu,
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="false"] .bookmark-toast {
+  background: rgba(255, 255, 255, 0.68);
+  border: 0.5px solid rgba(255, 255, 255, 0.72);
   box-shadow:
-    0 0 0 0.5px rgba(0, 0, 0, 0.45),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    0 14px 36px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(26px) saturate(190%) brightness(1.03);
+  -webkit-backdrop-filter: blur(26px) saturate(190%) brightness(1.03);
+}
+
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="true"] .selection-action-menu,
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="true"] .bookmark-toast {
+  background: color-mix(in srgb, var(--app-surface-raised) 76%, transparent);
+  border: 0.5px solid rgba(255, 255, 255, 0.40);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.70);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+}
+
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="true"] .selection-action-menu,
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="true"] .bookmark-toast {
+  background: color-mix(in srgb, var(--app-surface-raised) 66%, transparent);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
     0 18px 44px rgba(0, 0, 0, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(20px) saturate(175%);
-  -webkit-backdrop-filter: blur(20px) saturate(175%);
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+  backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
+  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
 }
 
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="false"] .selection-action-menu,
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="false"] .bookmark-toast {
+  background: color-mix(in srgb, var(--app-surface-raised) 80%, transparent);
+  border: 0.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 18px 44px rgba(15, 23, 42, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+}
+
+/* Reader Overlay Backdrop & Card (iOS PacilGlass 4-quadrant frosted sheets) */
 :root[data-ui-mode="modern"] .reader-overlay-backdrop {
-  background: rgba(15, 23, 42, 0.28);
+  background: rgba(15, 23, 42, 0.24);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-overlay-backdrop {
-  background: rgba(0, 0, 0, 0.56);
+  background: rgba(0, 0, 0, 0.48);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-ui-mode="modern"] .reader-overlay-card {
   color: var(--app-text);
-  background: color-mix(in srgb, var(--app-surface-raised) 90%, transparent);
-  border: 1px solid color-mix(in srgb, var(--app-border) 92%, transparent);
-  box-shadow: var(--app-shadow-hover);
-  backdrop-filter: blur(24px) saturate(155%);
-  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--app-surface-raised) 68%, transparent);
+  border: 0.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    0 24px 64px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(36px) saturate(190%) brightness(1.03);
+  -webkit-backdrop-filter: blur(36px) saturate(190%) brightness(1.03);
+}
+
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="true"] .reader-overlay-card {
+  background: color-mix(in srgb, var(--app-surface-raised) 78%, transparent);
+  border: 0.5px solid rgba(255, 255, 255, 0.38);
+  box-shadow:
+    0 26px 68px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(36px) saturate(180%);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+}
+
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-overlay-card,
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="true"] .reader-overlay-card {
+  background: color-mix(in srgb, var(--app-surface-raised) 68%, transparent);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+  backdrop-filter: blur(38px) saturate(195%) brightness(1.06);
+  -webkit-backdrop-filter: blur(38px) saturate(195%) brightness(1.06);
+}
+
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="false"] .reader-overlay-card {
+  background: color-mix(in srgb, var(--app-surface-raised) 78%, transparent);
+  border: 0.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 28px 72px rgba(15, 23, 42, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+  backdrop-filter: blur(36px) saturate(185%);
+  -webkit-backdrop-filter: blur(36px) saturate(185%);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .reader-primary-cta {
+  background: var(--app-accent);
+  border: 1px solid var(--app-accent);
+  color: var(--app-text-on-primary);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--app-accent) 28%, transparent);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .reader-primary-cta:hover {
+  background: var(--app-accent-hover);
+  border-color: var(--app-accent-hover);
+  color: var(--app-text-on-primary);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .reader-primary-cta.is-active {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.26);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .reader-primary-cta.is-active:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
 }
 
 :root[data-ui-mode="modern"][data-floating-glass="off"] .menu-ov.is-modern .r-modern-surface,

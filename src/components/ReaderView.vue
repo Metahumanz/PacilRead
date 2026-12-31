@@ -155,13 +155,11 @@ const readerDialogKind = computed<'small' | 'large'>(() => {
 })
 const readerDialogTransformOrigin = computed(() => {
   const { width, height } = viewportSize.value
-  const horizontal = readerDialogOrigin.value.x < width * 0.35
-    ? 'left'
-    : readerDialogOrigin.value.x > width * 0.65 ? 'right' : 'center'
-  const vertical = readerDialogOrigin.value.y < height * 0.35
-    ? 'top'
-    : readerDialogOrigin.value.y > height * 0.65 ? 'bottom' : 'center'
-  return `${horizontal} ${vertical}`
+  const safeW = Math.max(width, 1)
+  const safeH = Math.max(height, 1)
+  const px = Math.min(78, Math.max(22, Math.round((readerDialogOrigin.value.x / safeW) * 100)))
+  const py = Math.min(82, Math.max(18, Math.round((readerDialogOrigin.value.y / safeH) * 100)))
+  return `${px}% ${py}%`
 })
 let lastFirstReadableLoggedBookId = -1
 
@@ -368,6 +366,38 @@ const readerPaperColor = computed(() => (
     ? '#0b1320'
     : coverColor.value
 ))
+
+function isColorLuminanceDark(color: string): boolean {
+  const s = color.trim().toLowerCase()
+  if (s.startsWith('#')) {
+    const hex = s.slice(1)
+    const full = hex.length === 3
+      ? hex.split('').map(c => c + c).join('')
+      : hex.slice(0, 6)
+    if (full.length === 6) {
+      const r = parseInt(full.slice(0, 2), 16)
+      const g = parseInt(full.slice(2, 4), 16)
+      const b = parseInt(full.slice(4, 6), 16)
+      if ([r, g, b].every(Number.isFinite)) {
+        return (0.299 * r + 0.587 * g + 0.114 * b) < 140
+      }
+    }
+  }
+  const rgbMatch = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
+  if (rgbMatch) {
+    const r = Number(rgbMatch[1])
+    const g = Number(rgbMatch[2])
+    const b = Number(rgbMatch[3])
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 140
+  }
+  return false
+}
+
+const isPaperDark = computed(() => {
+  if (shouldOverrideAutoNight.value || isAutoNightActive.value) return true
+  if (bgImage.value && blurAmount.value > 0) return true
+  return isColorLuminanceDark(readerPaperColor.value || '#0b1320')
+})
 const readerPaperImage = computed(() => (
   bgImage.value && !shouldOverrideAutoNight.value ? `url('${bgImage.value}')` : 'none'
 ))
@@ -1899,7 +1929,7 @@ onUnmounted(async () => {
 </script>
 
 <template>
-  <div class="reader-root" :class="{ 'is-modern-reader': isModern }" :style="{ 
+  <div class="reader-root" :class="{ 'is-modern-reader': isModern }" :data-paper-dark="isPaperDark ? 'true' : 'false'" :style="{ 
     touchAction: showMenu ? 'auto' : 'none',
     backgroundColor: readerPaperColor || '#0b1320',
     '--dur-slide': flipDurationMap.slide,
@@ -2134,7 +2164,7 @@ onUnmounted(async () => {
       <ReaderHUD v-if="!showMenu && !hudFollowPage" v-bind="currentHudProps" />
 
       <Transition name="bookmark-toast-pop">
-        <div v-if="bookmarkStatus" class="bookmark-toast">
+        <div v-if="bookmarkStatus" class="bookmark-toast" :class="{ 'is-menu-open': showMenu }">
           {{ bookmarkStatus }}
         </div>
       </Transition>
@@ -2274,12 +2304,12 @@ onUnmounted(async () => {
           @wheel.stop
         >
           <div class="selection-action-menu" :style="selectionMenuStyle" @click.stop @contextmenu.prevent.stop>
-            <button style="--d:0ms;--rd:80ms" type="button" @click="copySelectedText">复制</button>
-            <button style="--d:22ms;--rd:64ms" type="button" @click="shareSelectedText">分享</button>
-            <button style="--d:44ms;--rd:48ms" type="button" @click="replaceSelectedText">替换</button>
-            <button style="--d:66ms;--rd:32ms" type="button" @click="searchSelectedText">搜索</button>
-            <button style="--d:88ms;--rd:16ms" type="button" @click="speakSelectedText">朗读</button>
-            <button style="--d:110ms;--rd:0ms" type="button" @click="editSelectedText">编辑</button>
+            <button style="--d:0ms;--rd:30ms" type="button" @click="copySelectedText">复制</button>
+            <button style="--d:8ms;--rd:24ms" type="button" @click="shareSelectedText">分享</button>
+            <button style="--d:16ms;--rd:18ms" type="button" @click="replaceSelectedText">替换</button>
+            <button style="--d:24ms;--rd:12ms" type="button" @click="searchSelectedText">搜索</button>
+            <button style="--d:32ms;--rd:6ms" type="button" @click="speakSelectedText">朗读</button>
+            <button style="--d:40ms;--rd:0ms" type="button" @click="editSelectedText">编辑</button>
           </div>
         </div>
       </Transition>
@@ -2375,11 +2405,16 @@ onUnmounted(async () => {
 .selection-action-menu { position:fixed; width:min(328px, calc(100vw - 32px)); display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:10px; border:1px solid rgba(255,255,255,.12); border-radius:16px; background:rgba(15,23,42,.96); box-shadow:0 22px 58px rgba(0,0,0,.48); backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%); }
 .selection-action-menu,
 .selection-action-menu button { pointer-events:auto; }
-.selection-action-menu button { min-height:40px; border:1px solid rgba(255,255,255,.1); border-radius:10px; color:white; background:rgba(255,255,255,.075); font-size:13px; font-weight:750; cursor:pointer; opacity:0; transform:translateY(6px) scale(.98); animation:selection-action-in 180ms cubic-bezier(.16,1,.3,1) forwards; animation-delay:var(--d); }
+.selection-action-menu button { min-height:40px; border:1px solid rgba(255,255,255,.1); border-radius:10px; color:white; background:rgba(255,255,255,.075); font-size:13px; font-weight:750; cursor:pointer; opacity:0; transform:translateY(4px) scale(.97); animation:selection-action-in 150ms cubic-bezier(.22,1,.36,1) forwards; animation-delay:var(--d); }
 .selection-action-menu button:hover { border-color:rgba(96,165,250,.5); background:rgba(59,130,246,.22); }
-.selection-menu-enter-active,.selection-menu-leave-active { transition:opacity 150ms ease; }
+.selection-menu-enter-active { transition:opacity 170ms cubic-bezier(0.22, 1, 0.36, 1); }
+.selection-menu-leave-active { transition:opacity 130ms cubic-bezier(0.4, 0, 1, 1); }
+.selection-menu-enter-active .selection-action-menu { transition:opacity 150ms ease-out, transform 170ms cubic-bezier(0.22, 1, 0.36, 1); }
+.selection-menu-leave-active .selection-action-menu { transition:opacity 120ms ease-in, transform 130ms cubic-bezier(0.4, 0, 1, 1); }
 .selection-menu-enter-from,.selection-menu-leave-to { opacity:0; }
-.selection-menu-leave-active .selection-action-menu button { animation:selection-action-out 110ms ease forwards; animation-delay:var(--rd); }
+.selection-menu-enter-from .selection-action-menu { opacity:0; transform:scale(0.94); }
+.selection-menu-leave-to .selection-action-menu { opacity:0; transform:scale(0.96); }
+.selection-menu-leave-active .selection-action-menu button { animation:selection-action-out 100ms ease forwards; animation-delay:var(--rd); }
 @keyframes selection-action-in { to { opacity:1; transform:translateY(0) scale(1); } }
 @keyframes selection-action-out { to { opacity:0; transform:translateY(4px) scale(.98); } }
 .reader-text-modal { height:100%; display:flex; flex-direction:column; gap:16px; padding:22px; color:#f8fafc; }
@@ -2551,95 +2586,69 @@ onUnmounted(async () => {
 .reader-panel-content-enter-from,.reader-panel-content-leave-to { opacity:0; }
 
 .bookmark-toast-pop-enter-active {
-  transition: opacity 200ms ease-out, transform 260ms cubic-bezier(0.32, 1.32, 0.56, 1);
+  transition: opacity 190ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .bookmark-toast-pop-leave-active {
-  transition: opacity 140ms ease-in, transform 140ms cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity 130ms ease-in, transform 130ms cubic-bezier(0.4, 0, 1, 1);
 }
 .bookmark-toast-pop-enter-from,
 .bookmark-toast-pop-leave-to {
   opacity: 0;
-  transform: translate(-50%, -10px) scale(0.92);
+  transform: translate(-50%, -8px) scale(0.94);
 }
 
 .menu-slide-enter-active {
-  transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .menu-slide-leave-active {
-  transition: opacity 170ms cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity 155ms cubic-bezier(0.4, 0, 1, 1);
 }
 .menu-slide-enter-active :deep(.m-top) {
-  transition: opacity 220ms ease-out, transform 260ms cubic-bezier(0.22, 1.16, 0.36, 1);
+  transition: opacity 200ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .menu-slide-leave-active :deep(.m-top) {
-  transition: opacity 150ms ease-in, transform 170ms cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity 140ms ease-in, transform 155ms cubic-bezier(0.4, 0, 1, 1);
 }
 .menu-slide-enter-active :deep(.m-bottom-stack) {
-  transition: opacity 240ms ease-out, transform 260ms cubic-bezier(0.22, 1.16, 0.36, 1);
+  transition: opacity 200ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .menu-slide-leave-active :deep(.m-bottom-stack) {
-  transition: opacity 160ms ease-in, transform 170ms cubic-bezier(0.4, 0, 1, 1);
-}
-.menu-slide-enter-active :deep(.m-bottom-stack .m-info-row) {
-  transition: opacity 220ms ease-out 28ms, transform 270ms cubic-bezier(0.22, 1.16, 0.36, 1) 28ms;
-}
-.menu-slide-leave-active :deep(.m-bottom-stack .m-info-row) {
-  transition: opacity 150ms ease-in, transform 165ms cubic-bezier(0.4, 0, 1, 1);
-}
-.menu-slide-enter-active :deep(.m-bottom-stack .m-bot-row) {
-  transition: opacity 220ms ease-out, transform 260ms cubic-bezier(0.22, 1.16, 0.36, 1);
-}
-.menu-slide-leave-active :deep(.m-bottom-stack .m-bot-row) {
-  transition: opacity 150ms ease-in, transform 165ms cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity 140ms ease-in, transform 155ms cubic-bezier(0.4, 0, 1, 1);
 }
 .menu-slide-enter-from, .menu-slide-leave-to { opacity: 0; }
 .menu-slide-enter-from :deep(.m-top),
 .menu-slide-leave-to :deep(.m-top) {
   opacity: 0;
-  transform: translateY(-18px) scale(0.97);
+  transform: translateY(-14px);
 }
 .menu-slide-enter-from :deep(.m-bottom-stack),
 .menu-slide-leave-to :deep(.m-bottom-stack) {
   opacity: 0;
-  transform: translateY(18px);
-}
-.menu-slide-enter-from :deep(.m-bottom-stack .m-info-row),
-.menu-slide-leave-to :deep(.m-bottom-stack .m-info-row) {
-  opacity: 0;
-  transform: translateY(18px) scale(0.97);
-}
-.menu-slide-enter-from :deep(.m-bottom-stack .m-bot-row),
-.menu-slide-leave-to :deep(.m-bottom-stack .m-bot-row) {
-  opacity: 0;
-  transform: translateY(26px) scale(0.97);
+  transform: translateY(16px);
 }
 @media (prefers-reduced-motion: reduce) {
   .sf-enter-active,.sf-leave-active,
   .reader-panel-content-enter-active,.reader-panel-content-leave-active,
   .selection-menu-enter-active,.selection-menu-leave-active,
+  .selection-menu-enter-active .selection-action-menu,
+  .selection-menu-leave-active .selection-action-menu,
   .bookmark-toast-pop-enter-active,.bookmark-toast-pop-leave-active,
   .menu-slide-enter-active,.menu-slide-leave-active,
   .menu-slide-enter-active :deep(.m-top),
   .menu-slide-leave-active :deep(.m-top),
   .menu-slide-enter-active :deep(.m-bottom-stack),
-  .menu-slide-leave-active :deep(.m-bottom-stack),
-  .menu-slide-enter-active :deep(.m-bottom-stack .m-info-row),
-  .menu-slide-leave-active :deep(.m-bottom-stack .m-info-row),
-  .menu-slide-enter-active :deep(.m-bottom-stack .m-bot-row),
-  .menu-slide-leave-active :deep(.m-bottom-stack .m-bot-row) {
+  .menu-slide-leave-active :deep(.m-bottom-stack) {
     transition-duration: 80ms;
     transition-delay: 0ms;
   }
   .sf-enter-from,.sf-leave-to,
+  .selection-menu-enter-from .selection-action-menu,
+  .selection-menu-leave-to .selection-action-menu,
   .bookmark-toast-pop-enter-from,.bookmark-toast-pop-leave-to,
   .menu-slide-enter-from :deep(.m-top),
   .menu-slide-leave-to :deep(.m-top),
   .menu-slide-enter-from :deep(.m-bottom-stack),
-  .menu-slide-leave-to :deep(.m-bottom-stack),
-  .menu-slide-enter-from :deep(.m-bottom-stack .m-info-row),
-  .menu-slide-leave-to :deep(.m-bottom-stack .m-info-row),
-  .menu-slide-enter-from :deep(.m-bottom-stack .m-bot-row),
-  .menu-slide-leave-to :deep(.m-bottom-stack .m-bot-row) { transform: none; }
+  .menu-slide-leave-to :deep(.m-bottom-stack) { transform: none; }
   .bookmark-toast-pop-enter-from,
   .bookmark-toast-pop-leave-to { transform: translateX(-50%); }
   .selection-action-menu button { animation:none; opacity:1; transform:none; }
