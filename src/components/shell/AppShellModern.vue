@@ -9,6 +9,7 @@ const props = defineProps<{
   homeBottomNavStyle: string
   effectiveSidebarCollapsed: boolean
   isWindowMaximized: boolean
+  lockMainScroll?: boolean
   homeNavItems: HomeNavItem[]
   onToggleSidebar: () => void
   onMinimize: () => void
@@ -280,8 +281,13 @@ onUnmounted(() => {
       <!-- Scrollable Content Area -->
       <div
         :class="[
-          'flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar',
-          useBottomNav ? 'px-4 sm:px-6 pb-24' : 'px-8 lg:px-10 pb-10'
+          'flex-1 min-w-0 min-h-0',
+          lockMainScroll
+            ? 'flex flex-col overflow-hidden'
+            : 'overflow-y-auto overflow-x-hidden custom-scrollbar',
+          lockMainScroll
+            ? (useBottomNav ? 'px-4 sm:px-6' : 'px-8 lg:px-10')
+            : (useBottomNav ? 'px-4 sm:px-6 pb-24' : 'px-8 lg:px-10 pb-10')
         ]"
       >
         <slot name="banner" />

@@ -234,6 +234,8 @@ body {
 .app-shell {
   min-height: 100vh;
   overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
   color: var(--app-text);
   background:
     radial-gradient(circle at 18% 12%, color-mix(in srgb, var(--app-accent) 13%, transparent), transparent 34%),
@@ -241,6 +243,27 @@ body {
   font-family: var(--app-font-body);
   letter-spacing: var(--app-letter-body);
   transition: background var(--app-motion), color var(--app-motion);
+}
+
+.app-modal-backdrop,
+.modern-dialog-card,
+.anchored-menu {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.app-shell input,
+.app-shell textarea,
+.app-shell [contenteditable="true"],
+.app-shell .select-text,
+.app-shell [data-selectable="true"],
+.app-modal-backdrop input,
+.app-modal-backdrop textarea,
+.app-modal-backdrop [contenteditable="true"],
+.app-modal-backdrop .select-text,
+.app-modal-backdrop [data-selectable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .app-shell::selection,

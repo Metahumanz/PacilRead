@@ -15,7 +15,8 @@ export const changelogItems: ChangelogItem[] = [
       'Platform Glass & Fluent 2（双平台玻璃材质）：macOS 26+ 支持基于运行时的原生 NSGlassEffectView 液态玻璃侧栏（旧版自动回退 Vibrancy），Windows 11 支持 Mica / Mica Alt / Acrylic / 关闭 4 档 DWM 底壳实时切换与无边框 Fluent 2 窗口按钮；页内浮层支持 Fluent Acrylic、液态玻璃与关闭三档切换',
       'Bookshelf 1.5.0（书架与批量导入）：对齐移动端 1.5.0 书架交互——精简双行顶栏、通栏胶囊搜索、可折叠漏斗多标签（且/或）及系列/状态筛选、排序持久化（最近阅读/书名/阅读进度）、一体化圆角书卡（含格式角标与 ⋯/右键键盘菜单）、文件夹批量导入自动提取目录标签与失败项重试',
       'Modern Reader & Dialogs（现代阅读器与全站弹窗）：现代阅读器采用上下对称悬浮玻璃栏与全图标分组胶囊（窄屏自动折叠溢出项），同步现代化改造书签批量管理、阅读统计页、快捷键指南及全站弹窗遮罩与焦点交互',
-      'Book Identity Sync（跨端书籍身份）：引入 bookIdentity 协议与阅读统计上界合并策略，进一步降低桌面端与移动端 WebDAV v8 同步时的主键冲突并避免无变更重复备份',
+      'Book Identity Sync（跨端书籍身份）：统一桌面端与移动端的书籍标识，修复 WebDAV 同步时同名书籍副本被合并、章节和书签关联错位的问题',
+      'WebDAV Sync（同步保护）：自动合并阅读统计时分别保留较大的累计时长和字数，避免无变更重复备份；读取云端清单失败时停止增量上传，防止覆盖已有数据',
       'Touch & Switching Fixes（交互与稳定性）：修复现代/经典模式切换竞态死循环，优化触控屏左边缘水平滑屏返回判定以防纵向滚动误跳书架',
     ]
   },

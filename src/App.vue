@@ -503,6 +503,7 @@ watch(
           :home-bottom-nav-style="homeBottomNavStyle"
           :effective-sidebar-collapsed="effectiveSidebarCollapsed"
           :is-window-maximized="isWindowMaximized"
+          :lock-main-scroll="currentView === 'settings'"
           :home-nav-items="homeNavItems"
           :on-toggle-sidebar="toggleSidebar"
           :on-minimize="minimizeWindow"
@@ -525,7 +526,7 @@ watch(
               @back="currentView = 'bookshelf'"
               @open-reading-stats="openGlobalStats"
               @refresh-settings="() => {}"
-              class="fade-element max-w-5xl mx-auto"
+              class="fade-element max-w-5xl w-full mx-auto flex-1 min-h-0"
             />
             <ReadingStatsView
               v-else-if="currentView === 'stats'"
