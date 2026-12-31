@@ -38,7 +38,6 @@ const emit = defineEmits<{
 const menuRef = ref<HTMLElement | null>(null)
 const position = ref({ top: 0, left: 0 })
 const originY = ref<'top' | 'bottom'>('top')
-const positioned = ref(false)
 let lastAnchorEl: HTMLElement | null = null
 
 const menuStyle = computed(() => ({
@@ -46,23 +45,19 @@ const menuStyle = computed(() => ({
   left: `${position.value.left}px`,
   minWidth: `${props.minWidth}px`,
   transformOrigin: `${originY.value} ${props.align === 'end' ? 'right' : 'left'}`,
-  visibility: positioned.value ? ('visible' as const) : ('hidden' as const),
 }))
 
-const updatePosition = async () => {
-  if (!props.open) return
-  positioned.value = false
-  await nextTick()
+const computeAndApplyPosition = (): boolean => {
+  if (!props.open) return false
   const el = menuRef.value
-  if (!el) return
+  if (!el) return false
 
   const margin = 8
   const gap = 6
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const menuRect = el.getBoundingClientRect()
-  const menuWidth = menuRect.width || props.minWidth
-  const menuHeight = menuRect.height || 160
+  const menuWidth = el.offsetWidth || el.getBoundingClientRect().width || props.minWidth
+  const menuHeight = el.offsetHeight || el.getBoundingClientRect().height || 160
 
   let left = margin
   let top = margin
@@ -79,26 +74,36 @@ const updatePosition = async () => {
       nextOriginY = 'bottom'
     }
   } else {
-    const rect = props.anchorRect || props.anchorEl?.getBoundingClientRect() || null
-    if (rect) {
-      left = props.align === 'end' ? rect.right - menuWidth : rect.left
-      top = rect.bottom + gap
-
-      if (top + menuHeight > vh - margin) {
-        const flippedTop = rect.top - gap - menuHeight
-        if (flippedTop >= margin) {
-          top = flippedTop
-          nextOriginY = 'bottom'
-        } else {
-          top = Math.max(margin, vh - margin - menuHeight)
-          nextOriginY = 'bottom'
-        }
+    let rect: DOMRect | null = props.anchorRect
+    if (!rect) {
+      if (!props.anchorEl || !props.anchorEl.isConnected) {
+        emit('close')
+        return false
       }
-      if (left + menuWidth > vw - margin) {
-        left = Math.max(margin, vw - margin - menuWidth)
+      const candidate = props.anchorEl.getBoundingClientRect()
+      if (candidate.width < 1 || candidate.height < 1) {
+        emit('close')
+        return false
       }
-      if (left < margin) left = margin
+      rect = candidate
     }
+    left = props.align === 'end' ? rect.right - menuWidth : rect.left
+    top = rect.bottom + gap
+
+    if (top + menuHeight > vh - margin) {
+      const flippedTop = rect.top - gap - menuHeight
+      if (flippedTop >= margin) {
+        top = flippedTop
+        nextOriginY = 'bottom'
+      } else {
+        top = Math.max(margin, vh - margin - menuHeight)
+        nextOriginY = 'bottom'
+      }
+    }
+    if (left + menuWidth > vw - margin) {
+      left = Math.max(margin, vw - margin - menuWidth)
+    }
+    if (left < margin) left = margin
   }
 
   left = Math.min(Math.max(margin, left), Math.max(margin, vw - margin - menuWidth))
@@ -106,9 +111,26 @@ const updatePosition = async () => {
 
   originY.value = nextOriginY
   position.value = { top: Math.round(top), left: Math.round(left) }
-  positioned.value = true
-  await nextTick()
+  el.style.top = `${position.value.top}px`
+  el.style.left = `${position.value.left}px`
+  el.style.transformOrigin = `${nextOriginY} ${props.align === 'end' ? 'right' : 'left'}`
+  return true
+}
+
+const onBeforeEnter = () => {
+  computeAndApplyPosition()
+}
+
+const onAfterEnter = () => {
   if (props.open && menuRef.value) {
+    try { menuRef.value.focus({ preventScroll: true }) } catch {}
+  }
+}
+
+const updatePosition = async () => {
+  if (!props.open) return
+  await nextTick()
+  if (computeAndApplyPosition() && menuRef.value) {
     try { menuRef.value.focus({ preventScroll: true }) } catch {}
   }
 }
@@ -222,7 +244,7 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <Transition name="anchored-pop" @after-leave="positioned = false">
+    <Transition name="anchored-pop" @enter="onBeforeEnter" @after-enter="onAfterEnter">
       <div
         v-if="open"
         class="fixed inset-0 z-[260]"
@@ -234,11 +256,12 @@ onUnmounted(() => {
           role="menu"
           tabindex="-1"
           :style="menuStyle"
+          :class="{ 'is-origin-bottom': originY === 'bottom' }"
           class="anchored-menu glass-floating-surface fixed z-[261] p-1.5 rounded-[14px] shadow-2xl select-none outline-none"
           @click.stop
         >
           <div class="max-h-[calc(100vh-24px)] overflow-y-auto custom-scrollbar">
-            <template v-for="(item, index) in items" :key="item.key">
+            <template v-for="item in items" :key="item.key">
               <div
                 v-if="item.dividerBefore"
                 class="my-1 mx-1.5 h-px bg-[color-mix(in_srgb,var(--app-border)_85%,transparent)]"
@@ -248,7 +271,6 @@ onUnmounted(() => {
                 type="button"
                 role="menuitem"
                 :disabled="item.disabled"
-                :style="{ '--item-idx': Math.min(index, 6) }"
                 class="anchored-menu-item w-full px-2.5 h-8 rounded-[9px] flex items-center gap-2.5 text-left text-[12.5px] font-medium transition-colors outline-none disabled:opacity-40 disabled:cursor-not-allowed"
                 :class="{
                   'is-danger text-[var(--app-danger)]': item.danger,
@@ -281,19 +303,19 @@ onUnmounted(() => {
 }
 
 .anchored-pop-enter-active {
-  transition: opacity 220ms ease;
+  transition: opacity 190ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .anchored-pop-leave-active {
-  transition: opacity 150ms ease;
+  transition: opacity 130ms cubic-bezier(0.4, 0, 1, 1);
 }
 
 .anchored-pop-enter-active .anchored-menu {
-  transition: transform 240ms cubic-bezier(0.32, 1.3, 0.56, 1), opacity 180ms ease-out;
+  transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out;
 }
 
 .anchored-pop-leave-active .anchored-menu {
-  transition: transform 145ms cubic-bezier(0.4, 0, 1, 1), opacity 130ms ease-in;
+  transition: transform 130ms cubic-bezier(0.4, 0, 1, 1), opacity 120ms ease-in;
 }
 
 .anchored-pop-enter-from,
@@ -303,29 +325,24 @@ onUnmounted(() => {
 
 .anchored-pop-enter-from .anchored-menu {
   opacity: 0;
-  transform: scale(0.86) translateY(-6px);
+  transform: scale(0.93) translateY(-4px);
 }
 
 .anchored-pop-leave-to .anchored-menu {
   opacity: 0;
-  transform: scale(0.9) translateY(-4px);
+  transform: scale(0.95) translateY(-3px);
+}
+
+.anchored-pop-enter-from .anchored-menu.is-origin-bottom {
+  transform: scale(0.93) translateY(4px);
+}
+
+.anchored-pop-leave-to .anchored-menu.is-origin-bottom {
+  transform: scale(0.95) translateY(3px);
 }
 
 .anchored-menu-item {
   color: var(--app-text);
-  animation: anchoredItemIn 140ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(var(--item-idx, 0) * 16ms);
-}
-
-@keyframes anchoredItemIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -337,12 +354,10 @@ onUnmounted(() => {
   }
 
   .anchored-pop-enter-from .anchored-menu,
-  .anchored-pop-leave-to .anchored-menu {
+  .anchored-pop-leave-to .anchored-menu,
+  .anchored-pop-enter-from .anchored-menu.is-origin-bottom,
+  .anchored-pop-leave-to .anchored-menu.is-origin-bottom {
     transform: none;
-  }
-
-  .anchored-menu-item {
-    animation: none;
   }
 }
 

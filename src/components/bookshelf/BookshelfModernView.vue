@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import BookCover from '../common/BookCover.vue'
 import AppIcon from '../common/AppIcon.vue'
 import AnchoredMenu, { type AnchoredMenuItem } from '../common/AnchoredMenu.vue'
@@ -92,6 +92,12 @@ const {
   formatChapter,
   formatProgressPercent,
 } = props.bookshelf
+
+watch(managementMode, () => {
+  showAddMenu.value = false
+  showSortMenu.value = false
+  contextMenuState.value = { ...contextMenuState.value, open: false }
+})
 
 const activeFilterBadgeCount = computed(() => {
   let count = selectedTags.value.length
