@@ -559,7 +559,7 @@ const handleUndoAppSync = async () => {
                   </span>
                 </div>
                 <div class="text-[12px] app-muted mt-0.5">
-                  控制弹出菜单、悬浮管理条、底栏胶囊与阅读器悬浮条的玻璃材质
+                  控制弹出菜单、悬浮管理条、窄屏底栏与阅读器轻磨砂玻璃的开关
                 </div>
               </div>
             </div>

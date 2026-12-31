@@ -37,6 +37,7 @@ const emit = defineEmits<{
 
 const menuRef = ref<HTMLElement | null>(null)
 const position = ref({ top: 0, left: 0 })
+const originY = ref<'top' | 'bottom'>('top')
 const positioned = ref(false)
 let lastAnchorEl: HTMLElement | null = null
 
@@ -44,6 +45,7 @@ const menuStyle = computed(() => ({
   top: `${position.value.top}px`,
   left: `${position.value.left}px`,
   minWidth: `${props.minWidth}px`,
+  transformOrigin: `${originY.value} ${props.align === 'end' ? 'right' : 'left'}`,
   visibility: positioned.value ? ('visible' as const) : ('hidden' as const),
 }))
 
@@ -64,6 +66,7 @@ const updatePosition = async () => {
 
   let left = margin
   let top = margin
+  let nextOriginY: 'top' | 'bottom' = 'top'
 
   if (props.point) {
     left = props.point.x
@@ -73,6 +76,7 @@ const updatePosition = async () => {
     }
     if (top + menuHeight > vh - margin) {
       top = Math.max(margin, props.point.y - menuHeight)
+      nextOriginY = 'bottom'
     }
   } else {
     const rect = props.anchorRect || props.anchorEl?.getBoundingClientRect() || null
@@ -84,8 +88,10 @@ const updatePosition = async () => {
         const flippedTop = rect.top - gap - menuHeight
         if (flippedTop >= margin) {
           top = flippedTop
+          nextOriginY = 'bottom'
         } else {
           top = Math.max(margin, vh - margin - menuHeight)
+          nextOriginY = 'bottom'
         }
       }
       if (left + menuWidth > vw - margin) {
@@ -98,6 +104,7 @@ const updatePosition = async () => {
   left = Math.min(Math.max(margin, left), Math.max(margin, vw - margin - menuWidth))
   top = Math.min(Math.max(margin, top), Math.max(margin, vh - margin - menuHeight))
 
+  originY.value = nextOriginY
   position.value = { top: Math.round(top), left: Math.round(left) }
   positioned.value = true
   await nextTick()
@@ -202,7 +209,6 @@ watch(
       attachListeners()
       void updatePosition()
     } else {
-      positioned.value = false
       detachListeners()
     }
   },
@@ -216,60 +222,128 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="open"
-      class="fixed inset-0 z-[260]"
-      @pointerdown.self="closeAndRestoreFocus"
-      @contextmenu.prevent="closeAndRestoreFocus"
-    >
+    <Transition name="anchored-pop" @after-leave="positioned = false">
       <div
-        ref="menuRef"
-        role="menu"
-        tabindex="-1"
-        :style="menuStyle"
-        class="anchored-menu glass-floating-surface fixed z-[261] p-1.5 rounded-[14px] shadow-2xl select-none outline-none"
-        @click.stop
+        v-if="open"
+        class="fixed inset-0 z-[260]"
+        @pointerdown.self="closeAndRestoreFocus"
+        @contextmenu.prevent="closeAndRestoreFocus"
       >
-        <div class="max-h-[calc(100vh-24px)] overflow-y-auto custom-scrollbar">
-          <template v-for="item in items" :key="item.key">
-            <div
-              v-if="item.dividerBefore"
-              class="my-1 mx-1.5 h-px bg-[color-mix(in_srgb,var(--app-border)_85%,transparent)]"
-              role="separator"
-            ></div>
-            <button
-              type="button"
-              role="menuitem"
-              :disabled="item.disabled"
-              class="anchored-menu-item w-full px-2.5 h-8 rounded-[9px] flex items-center gap-2.5 text-left text-[12.5px] font-medium transition-colors outline-none disabled:opacity-40 disabled:cursor-not-allowed"
-              :class="{
-                'is-danger text-[var(--app-danger)]': item.danger,
-                'is-active text-[var(--app-accent)]': item.active && !item.danger,
-              }"
-              @click="handleSelect(item)"
-            >
-              <AppIcon v-if="item.icon" :name="item.icon" :size="15" class="shrink-0 opacity-85" />
-              <span class="flex-1 truncate">{{ item.label }}</span>
-              <span v-if="item.shortcut" class="text-[11px] opacity-55 font-mono shrink-0">{{ item.shortcut }}</span>
-              <AppIcon
-                v-if="item.active"
-                name="check"
-                :size="14"
-                :stroke-width="2.2"
-                class="shrink-0 text-[var(--app-accent)]"
-              />
-            </button>
-          </template>
+        <div
+          ref="menuRef"
+          role="menu"
+          tabindex="-1"
+          :style="menuStyle"
+          class="anchored-menu glass-floating-surface fixed z-[261] p-1.5 rounded-[14px] shadow-2xl select-none outline-none"
+          @click.stop
+        >
+          <div class="max-h-[calc(100vh-24px)] overflow-y-auto custom-scrollbar">
+            <template v-for="(item, index) in items" :key="item.key">
+              <div
+                v-if="item.dividerBefore"
+                class="my-1 mx-1.5 h-px bg-[color-mix(in_srgb,var(--app-border)_85%,transparent)]"
+                role="separator"
+              ></div>
+              <button
+                type="button"
+                role="menuitem"
+                :disabled="item.disabled"
+                :style="{ '--item-idx': Math.min(index, 6) }"
+                class="anchored-menu-item w-full px-2.5 h-8 rounded-[9px] flex items-center gap-2.5 text-left text-[12.5px] font-medium transition-colors outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+                :class="{
+                  'is-danger text-[var(--app-danger)]': item.danger,
+                  'is-active text-[var(--app-accent)]': item.active && !item.danger,
+                }"
+                @click="handleSelect(item)"
+              >
+                <AppIcon v-if="item.icon" :name="item.icon" :size="15" class="shrink-0 opacity-85" />
+                <span class="flex-1 truncate">{{ item.label }}</span>
+                <span v-if="item.shortcut" class="text-[11px] opacity-55 font-mono shrink-0">{{ item.shortcut }}</span>
+                <AppIcon
+                  v-if="item.active"
+                  name="check"
+                  :size="14"
+                  :stroke-width="2.2"
+                  class="shrink-0 text-[var(--app-accent)]"
+                />
+              </button>
+            </template>
+          </div>
         </div>
       </div>
-    </div>
+    </Transition>
   </Teleport>
 </template>
 
 <style scoped>
 .anchored-menu {
-  animation: anchoredMenuIn 140ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   color: var(--app-text);
+}
+
+.anchored-pop-enter-active {
+  transition: opacity 220ms ease;
+}
+
+.anchored-pop-leave-active {
+  transition: opacity 150ms ease;
+}
+
+.anchored-pop-enter-active .anchored-menu {
+  transition: transform 240ms cubic-bezier(0.32, 1.3, 0.56, 1), opacity 180ms ease-out;
+}
+
+.anchored-pop-leave-active .anchored-menu {
+  transition: transform 145ms cubic-bezier(0.4, 0, 1, 1), opacity 130ms ease-in;
+}
+
+.anchored-pop-enter-from,
+.anchored-pop-leave-to {
+  opacity: 0;
+}
+
+.anchored-pop-enter-from .anchored-menu {
+  opacity: 0;
+  transform: scale(0.86) translateY(-6px);
+}
+
+.anchored-pop-leave-to .anchored-menu {
+  opacity: 0;
+  transform: scale(0.9) translateY(-4px);
+}
+
+.anchored-menu-item {
+  color: var(--app-text);
+  animation: anchoredItemIn 140ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--item-idx, 0) * 16ms);
+}
+
+@keyframes anchoredItemIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anchored-pop-enter-active,
+  .anchored-pop-leave-active,
+  .anchored-pop-enter-active .anchored-menu,
+  .anchored-pop-leave-active .anchored-menu {
+    transition-duration: 80ms;
+  }
+
+  .anchored-pop-enter-from .anchored-menu,
+  .anchored-pop-leave-to .anchored-menu {
+    transform: none;
+  }
+
+  .anchored-menu-item {
+    animation: none;
+  }
 }
 
 :root:not([data-ui-mode="modern"]) .anchored-menu {
@@ -277,10 +351,6 @@ onUnmounted(() => {
   border: 1px solid color-mix(in srgb, var(--app-border) 92%, transparent);
   backdrop-filter: blur(24px) saturate(165%);
   -webkit-backdrop-filter: blur(24px) saturate(165%);
-}
-
-.anchored-menu-item {
-  color: var(--app-text);
 }
 
 .anchored-menu-item:hover:not(:disabled),
@@ -300,16 +370,5 @@ onUnmounted(() => {
 .anchored-menu-item.is-danger:hover:not(:disabled),
 .anchored-menu-item.is-danger:focus-visible:not(:disabled) {
   background: color-mix(in srgb, var(--app-danger) 12%, transparent);
-}
-
-@keyframes anchoredMenuIn {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
 }
 </style>

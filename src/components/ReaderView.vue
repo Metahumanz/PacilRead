@@ -387,8 +387,11 @@ const pagination = usePagination({
     const snap = paginator.capturePaginationSnapshot(ch.id)
     return paginator.getCachedPageCount(ch.id, snap.hash)
   },
-  onBeforeChapterChange: (newIndex: number) => {
-    prewarmChapterAt(newIndex, { mode: 'partial', targetPageIndex: 0, extraPagesAfterTarget: 2 })
+  onBeforeChapterChange: (newIndex: number, direction?: 1 | -1) => {
+    if (direction !== undefined && direction < 0) {
+      return prewarmChapterAt(newIndex)
+    }
+    return prewarmChapterAt(newIndex, { mode: 'partial', targetPageIndex: 0, extraPagesAfterTarget: 2 })
   },
 })
 const {
@@ -2130,8 +2133,8 @@ onUnmounted(async () => {
 
       <ReaderHUD v-if="!showMenu && !hudFollowPage" v-bind="currentHudProps" />
 
-      <Transition name="fade">
-        <div v-if="bookmarkStatus" class="bookmark-toast" :class="{ 'glass-floating-surface': isModern }">
+      <Transition name="bookmark-toast-pop">
+        <div v-if="bookmarkStatus" class="bookmark-toast">
           {{ bookmarkStatus }}
         </div>
       </Transition>
@@ -2270,7 +2273,7 @@ onUnmounted(async () => {
           @contextmenu.prevent.stop="closeSelectionMenu"
           @wheel.stop
         >
-          <div class="selection-action-menu" :class="{ 'glass-floating-surface': isModern }" :style="selectionMenuStyle" @click.stop @contextmenu.prevent.stop>
+          <div class="selection-action-menu" :style="selectionMenuStyle" @click.stop @contextmenu.prevent.stop>
             <button style="--d:0ms;--rd:80ms" type="button" @click="copySelectedText">复制</button>
             <button style="--d:22ms;--rd:64ms" type="button" @click="shareSelectedText">分享</button>
             <button style="--d:44ms;--rd:48ms" type="button" @click="replaceSelectedText">替换</button>
@@ -2430,7 +2433,14 @@ onUnmounted(async () => {
 
 /* Modern Reader Overlays (Semantic Theme Tokens, Classic Untouched) */
 .reader-root.is-modern-reader .selection-action-menu {
-  border: 1px solid color-mix(in srgb, var(--app-border) 92%, transparent);
+  background: color-mix(in srgb, var(--app-surface-raised) 84%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--app-border) 80%, transparent),
+    0 16px 40px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
   color: var(--app-text);
 }
 .reader-root.is-modern-reader .selection-action-menu button {
@@ -2473,6 +2483,14 @@ onUnmounted(async () => {
   border-color: var(--app-border);
 }
 .reader-root.is-modern-reader .bookmark-toast {
+  background: color-mix(in srgb, var(--app-surface-raised) 84%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--app-border) 80%, transparent),
+    0 12px 30px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
   color: var(--app-text);
   font-weight: 600;
 }
@@ -2532,28 +2550,98 @@ onUnmounted(async () => {
 .reader-panel-content-enter-active,.reader-panel-content-leave-active { transition:opacity .14s ease; }
 .reader-panel-content-enter-from,.reader-panel-content-leave-to { opacity:0; }
 
-.menu-slide-enter-active, .menu-slide-leave-active { transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
-.menu-slide-enter-active :deep(.m-top),
-.menu-slide-leave-active :deep(.m-top),
-.menu-slide-enter-active :deep(.m-bottom-stack),
-.menu-slide-leave-active :deep(.m-bottom-stack) { transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+.bookmark-toast-pop-enter-active {
+  transition: opacity 200ms ease-out, transform 260ms cubic-bezier(0.32, 1.32, 0.56, 1);
+}
+.bookmark-toast-pop-leave-active {
+  transition: opacity 140ms ease-in, transform 140ms cubic-bezier(0.4, 0, 1, 1);
+}
+.bookmark-toast-pop-enter-from,
+.bookmark-toast-pop-leave-to {
+  opacity: 0;
+  transform: translate(-50%, -10px) scale(0.92);
+}
+
+.menu-slide-enter-active {
+  transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.menu-slide-leave-active {
+  transition: opacity 170ms cubic-bezier(0.4, 0, 1, 1);
+}
+.menu-slide-enter-active :deep(.m-top) {
+  transition: opacity 220ms ease-out, transform 260ms cubic-bezier(0.22, 1.16, 0.36, 1);
+}
+.menu-slide-leave-active :deep(.m-top) {
+  transition: opacity 150ms ease-in, transform 170ms cubic-bezier(0.4, 0, 1, 1);
+}
+.menu-slide-enter-active :deep(.m-bottom-stack) {
+  transition: opacity 240ms ease-out, transform 260ms cubic-bezier(0.22, 1.16, 0.36, 1);
+}
+.menu-slide-leave-active :deep(.m-bottom-stack) {
+  transition: opacity 160ms ease-in, transform 170ms cubic-bezier(0.4, 0, 1, 1);
+}
+.menu-slide-enter-active :deep(.m-bottom-stack .m-info-row) {
+  transition: opacity 220ms ease-out 28ms, transform 270ms cubic-bezier(0.22, 1.16, 0.36, 1) 28ms;
+}
+.menu-slide-leave-active :deep(.m-bottom-stack .m-info-row) {
+  transition: opacity 150ms ease-in, transform 165ms cubic-bezier(0.4, 0, 1, 1);
+}
+.menu-slide-enter-active :deep(.m-bottom-stack .m-bot-row) {
+  transition: opacity 220ms ease-out, transform 260ms cubic-bezier(0.22, 1.16, 0.36, 1);
+}
+.menu-slide-leave-active :deep(.m-bottom-stack .m-bot-row) {
+  transition: opacity 150ms ease-in, transform 165ms cubic-bezier(0.4, 0, 1, 1);
+}
 .menu-slide-enter-from, .menu-slide-leave-to { opacity: 0; }
-.menu-slide-enter-from :deep(.m-top), .menu-slide-leave-to :deep(.m-top) { opacity:0; transform:translateY(-10px); }
-.menu-slide-enter-from :deep(.m-bottom-stack), .menu-slide-leave-to :deep(.m-bottom-stack) { opacity:0; transform:translateY(14px); }
+.menu-slide-enter-from :deep(.m-top),
+.menu-slide-leave-to :deep(.m-top) {
+  opacity: 0;
+  transform: translateY(-18px) scale(0.97);
+}
+.menu-slide-enter-from :deep(.m-bottom-stack),
+.menu-slide-leave-to :deep(.m-bottom-stack) {
+  opacity: 0;
+  transform: translateY(18px);
+}
+.menu-slide-enter-from :deep(.m-bottom-stack .m-info-row),
+.menu-slide-leave-to :deep(.m-bottom-stack .m-info-row) {
+  opacity: 0;
+  transform: translateY(18px) scale(0.97);
+}
+.menu-slide-enter-from :deep(.m-bottom-stack .m-bot-row),
+.menu-slide-leave-to :deep(.m-bottom-stack .m-bot-row) {
+  opacity: 0;
+  transform: translateY(26px) scale(0.97);
+}
 @media (prefers-reduced-motion: reduce) {
   .sf-enter-active,.sf-leave-active,
   .reader-panel-content-enter-active,.reader-panel-content-leave-active,
   .selection-menu-enter-active,.selection-menu-leave-active,
+  .bookmark-toast-pop-enter-active,.bookmark-toast-pop-leave-active,
   .menu-slide-enter-active,.menu-slide-leave-active,
   .menu-slide-enter-active :deep(.m-top),
   .menu-slide-leave-active :deep(.m-top),
   .menu-slide-enter-active :deep(.m-bottom-stack),
-  .menu-slide-leave-active :deep(.m-bottom-stack) { transition-duration:80ms; }
+  .menu-slide-leave-active :deep(.m-bottom-stack),
+  .menu-slide-enter-active :deep(.m-bottom-stack .m-info-row),
+  .menu-slide-leave-active :deep(.m-bottom-stack .m-info-row),
+  .menu-slide-enter-active :deep(.m-bottom-stack .m-bot-row),
+  .menu-slide-leave-active :deep(.m-bottom-stack .m-bot-row) {
+    transition-duration: 80ms;
+    transition-delay: 0ms;
+  }
   .sf-enter-from,.sf-leave-to,
+  .bookmark-toast-pop-enter-from,.bookmark-toast-pop-leave-to,
   .menu-slide-enter-from :deep(.m-top),
   .menu-slide-leave-to :deep(.m-top),
   .menu-slide-enter-from :deep(.m-bottom-stack),
-  .menu-slide-leave-to :deep(.m-bottom-stack) { transform:none; }
+  .menu-slide-leave-to :deep(.m-bottom-stack),
+  .menu-slide-enter-from :deep(.m-bottom-stack .m-info-row),
+  .menu-slide-leave-to :deep(.m-bottom-stack .m-info-row),
+  .menu-slide-enter-from :deep(.m-bottom-stack .m-bot-row),
+  .menu-slide-leave-to :deep(.m-bottom-stack .m-bot-row) { transform: none; }
+  .bookmark-toast-pop-enter-from,
+  .bookmark-toast-pop-leave-to { transform: translateX(-50%); }
   .selection-action-menu button { animation:none; opacity:1; transform:none; }
 }
 </style>
