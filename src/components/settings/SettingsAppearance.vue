@@ -63,6 +63,25 @@ const {
   undoAppThemeSync,
 } = useThemeBridge()
 
+const classicIcon = ref<boolean | null>(null)
+const savingIcon = ref(false)
+window.electronAPI?.win?.usesClassicIcon?.()
+  .then(value => { classicIcon.value = value })
+  .catch(() => notifyError('无法读取图标设置'))
+
+async function changeIcon(value: boolean) {
+  if (savingIcon.value || classicIcon.value === value) return
+  savingIcon.value = true
+  try {
+    await window.electronAPI.win.setClassicIcon(value)
+    classicIcon.value = value
+  } catch {
+    notifyError('无法更换运行图标')
+  } finally {
+    savingIcon.value = false
+  }
+}
+
 const hexInput = ref(formatColorHex(appThemeConfig.value.primarySeedColor))
 const presetNameInput = ref('')
 const showImportBox = ref(false)
@@ -242,6 +261,22 @@ const handleUndoAppSync = async () => {
             >
               <span class="block text-[13px] font-semibold">{{ mode.label }}</span>
               <span class="block text-[11px] opacity-75 mt-1">{{ mode.hint }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div v-if="classicIcon !== null" class="p-4 app-row">
+          <div class="text-[14px] font-medium app-title">应用图标</div>
+          <div class="text-[12px] app-muted mt-1 mb-3">
+            仅更改{{ appPlatform === 'mac' ? '运行时的 Dock' : '运行中的窗口' }}图标，安装包和固定快捷方式保持默认。
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button v-for="choice in [false, true]" :key="String(choice)" type="button"
+              class="app-button p-3 flex items-center justify-center gap-2"
+              :class="{ 'app-button-primary': classicIcon === choice }"
+              :aria-pressed="classicIcon === choice" :disabled="savingIcon" @click="changeIcon(choice)">
+              <img :src="choice ? './icon-classic.png' : './icon.png'" width="32" height="32" alt="" />
+              {{ choice ? '经典' : '蓝色书签（默认）' }}
             </button>
           </div>
         </div>

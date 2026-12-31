@@ -64,6 +64,8 @@ export interface ElectronAPI {
     close: () => Promise<void>
     getIsMaximized: () => Promise<boolean>
     getDisplayRefreshRate: () => Promise<number>
+    usesClassicIcon: () => Promise<boolean>
+    setClassicIcon: (classic: boolean) => Promise<void>
     setNativeTheme: (mode: 'system' | 'light' | 'dark') => Promise<void>
     setBackgroundMaterial: (material: 'mica' | 'tabbed' | 'acrylic' | 'none') => Promise<'mica' | 'tabbed' | 'acrylic' | 'none'>
     getPlatformGlassInfo: () => Promise<{
