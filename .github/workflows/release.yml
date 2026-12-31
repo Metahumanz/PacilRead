@@ -28,7 +28,7 @@ jobs:
         if: ${{ github.event_name == 'push' }}
         shell: pwsh
         run: |
-          $tagVersion = '${{ github.ref_name }}'.TrimStart('v')
+          $tagVersion = $env:GITHUB_REF_NAME.TrimStart('v')
           $packageVersion = node -p "require('./package.json').version"
           if ($tagVersion -ne $packageVersion) {
             throw "Tag v$tagVersion does not match package version $packageVersion."
@@ -108,6 +108,15 @@ jobs:
       contents: write
 
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Require the matching in-app changelog
+        run: node --experimental-strip-types scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+
       - name: Download packaged artifacts
         uses: actions/download-artifact@v4
         with:
@@ -117,7 +126,8 @@ jobs:
       - name: Create release and upload artifacts
         uses: softprops/action-gh-release@v2.6.2
         with:
-          generate_release_notes: true
+          body_path: ${{ runner.temp }}/notes.md
+          generate_release_notes: false
           fail_on_unmatched_files: true
           files: release/*
         env:
