@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     close: () => ipcRenderer.invoke('win:close'),
     getIsMaximized: () => ipcRenderer.invoke('win:getIsMaximized'),
     getDisplayRefreshRate: () => ipcRenderer.invoke('win:getDisplayRefreshRate'),
+    usesClassicIcon: () => ipcRenderer.invoke('win:usesClassicIcon'),
+    setClassicIcon: (classic: boolean) => ipcRenderer.invoke('win:setClassicIcon', classic),
     setNativeTheme: (mode: 'system' | 'light' | 'dark') => ipcRenderer.invoke('win:setNativeTheme', mode),
     setBackgroundMaterial: (material: 'mica' | 'tabbed' | 'acrylic' | 'none') => ipcRenderer.invoke('win:setBackgroundMaterial', material),
     getPlatformGlassInfo: () => ipcRenderer.invoke('win:getPlatformGlassInfo'),

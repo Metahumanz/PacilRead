@@ -20,7 +20,7 @@ import {
   rememberUserSelectedDirectory,
   rememberUserSelectedPath,
 } from './ipcGuards'
-import { getCurrentDisplayRefreshRate, getMainWindow, setNativeThemeSource, setWinBackgroundMaterial } from './appWindow'
+import { getCurrentDisplayRefreshRate, getMainWindow, usesClassicIcon, setClassicIcon, setNativeThemeSource, setWinBackgroundMaterial } from './appWindow'
 import { getPlatformGlassInfo, setNativeLiquidGlassFrame, setNativeLiquidGlassVisible } from './macosGlass'
 import { isPortableBuild } from './runtime'
 import {
@@ -192,6 +192,8 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('win:close', () => getMainWindow()?.close())
   ipcMain.handle('win:getIsMaximized', () => getMainWindow()?.isMaximized() || false)
   ipcMain.handle('win:getDisplayRefreshRate', () => getCurrentDisplayRefreshRate())
+  ipcMain.handle('win:usesClassicIcon', () => usesClassicIcon())
+  ipcMain.handle('win:setClassicIcon', (_, classic: unknown) => setClassicIcon(classic))
   ipcMain.handle('win:setNativeTheme', (_, mode: unknown) => setNativeThemeSource(mode))
   ipcMain.handle('win:setBackgroundMaterial', (_, material: unknown) => setWinBackgroundMaterial(material))
   ipcMain.handle('win:getPlatformGlassInfo', () => getPlatformGlassInfo())
