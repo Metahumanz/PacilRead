@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, nextTick, ref, onMounted, onUnmounted, 
 import { useSettings } from './composables/useSettings'
 import { useAppTheme } from './composables/useAppTheme'
 import { hasReadingStatsHistory } from './utils/readingStatsAvailability'
+import { isSwipeBackBlockedTarget, shouldTriggerSwipeBack } from './utils/touchNavigation'
 import type { BookmarkTarget } from './composables/useBookmarks'
 import type { HomeNavItem } from './types/shell'
 import BookshelfView from './components/BookshelfView.vue'
@@ -315,21 +316,64 @@ const handleGlobalKeydown = (e: KeyboardEvent) => {
 const cancelQuit = () => { showQuitConfirm.value = false }
 const confirmQuit = () => { window.electronAPI.app.quit() }
 
+let touchStartClientX = 0
 let touchStartX = 0
-let touchEndX = 0
-const handleTouchStart = (e: TouchEvent) => { touchStartX = e.changedTouches[0].screenX }
+let touchStartY = 0
+let touchStartTime = 0
+let touchMulti = false
+let touchBlocked = false
+let touchCancelled = false
+
+const handleTouchStart = (e: TouchEvent) => {
+  if (e.touches.length !== 1) {
+    touchMulti = true
+    return
+  }
+  const touch = e.touches[0]
+  touchStartClientX = touch.clientX
+  touchStartX = touch.screenX
+  touchStartY = touch.screenY
+  touchStartTime = performance.now()
+  touchMulti = false
+  touchCancelled = false
+  touchBlocked = isSwipeBackBlockedTarget(e.target)
+}
+
+const handleTouchCancel = () => {
+  touchCancelled = true
+}
+
 const handleTouchEnd = (e: TouchEvent) => {
-  touchEndX = e.changedTouches[0].screenX
-  if (touchEndX - touchStartX > 80 && currentView.value !== 'bookshelf' && currentView.value !== 'reader') {
+  const touch = e.changedTouches[0]
+  if (!touch) return
+  if (
+    currentView.value !== 'bookshelf'
+    && currentView.value !== 'reader'
+    && shouldTriggerSwipeBack({
+      startClientX: touchStartClientX,
+      startX: touchStartX,
+      startY: touchStartY,
+      endX: touch.screenX,
+      endY: touch.screenY,
+      durationMs: performance.now() - touchStartTime,
+      multiTouch: touchMulti || e.touches.length > 0,
+      cancelled: touchCancelled,
+      blockedTarget: touchBlocked,
+    })
+  ) {
     if (currentView.value === 'stats') closeStats()
     else goBack()
   }
+  touchMulti = false
+  touchBlocked = false
+  touchCancelled = false
 }
 
 onMounted(async () => {
   window.addEventListener('keydown', handleGlobalKeydown)
   window.addEventListener('resize', updateWindowSize)
   window.addEventListener('touchstart', handleTouchStart, { passive: true })
+  window.addEventListener('touchcancel', handleTouchCancel, { passive: true })
   window.addEventListener('touchend', handleTouchEnd, { passive: true })
   updateWindowSize()
   try { isMacOS.value = (await window.electronAPI.app.getPlatform()) === 'darwin' } catch {}
@@ -373,6 +417,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
   window.removeEventListener('resize', updateWindowSize)
   window.removeEventListener('touchstart', handleTouchStart)
+  window.removeEventListener('touchcancel', handleTouchCancel)
   window.removeEventListener('touchend', handleTouchEnd)
   offWindowMaximized?.()
   offWindowFullScreen?.()

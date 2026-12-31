@@ -1130,6 +1130,93 @@ assert.equal(platformGlass.resolveDefaultFloatingGlassMode('darwin'), 'liquid')
 assert.equal(platformGlass.resolveDefaultFloatingGlassMode('win'), 'acrylic')
 assert.equal(platformGlass.resolveDefaultFloatingGlassMode('linux'), 'acrylic')
 
+const touchNav = loadTsModule('src/utils/touchNavigation.ts')
+// Vertical scroll with right drift -> must NOT go back
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 200,
+    startX: 200,
+    startY: 500,
+    endX: 310,
+    endY: 280,
+    durationMs: 260,
+  }),
+  false,
+)
+// Left-edge vertical scroll -> must NOT go back
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 20,
+    startX: 20,
+    startY: 500,
+    endX: 110,
+    endY: 380,
+    durationMs: 260,
+  }),
+  false,
+)
+// Blocked slider/input target -> must NOT go back
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 16,
+    startX: 16,
+    startY: 300,
+    endX: 146,
+    endY: 304,
+    durationMs: 220,
+    blockedTarget: true,
+  }),
+  false,
+)
+// Multi-touch, cancelled, and slow drag -> must NOT go back
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 18,
+    startX: 18,
+    startY: 300,
+    endX: 140,
+    endY: 306,
+    durationMs: 220,
+    multiTouch: true,
+  }),
+  false,
+)
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 18,
+    startX: 18,
+    startY: 300,
+    endX: 140,
+    endY: 306,
+    durationMs: 220,
+    cancelled: true,
+  }),
+  false,
+)
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 18,
+    startX: 18,
+    startY: 300,
+    endX: 140,
+    endY: 306,
+    durationMs: 1100,
+  }),
+  false,
+)
+// Clean left-edge horizontal swipe -> SHOULD go back
+assert.equal(
+  touchNav.shouldTriggerSwipeBack({
+    startClientX: 18,
+    startX: 18,
+    startY: 300,
+    endX: 128,
+    endY: 312,
+    durationMs: 240,
+  }),
+  true,
+)
+
 if (process.env.PACILREAD_IDENTITY_SNAPSHOT) {
   const snapshotDir = process.env.PACILREAD_IDENTITY_SNAPSHOT
   const snapshot = (name) => JSON.parse(readFileSync(resolve(snapshotDir, name), 'utf8'))
