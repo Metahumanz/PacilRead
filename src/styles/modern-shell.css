@@ -387,8 +387,8 @@
 }
 
 /* Modern Reader Chrome & Panels (macOS traffic-light clearance + dynamic light/dark panel surface) */
-:root[data-ui-mode="modern"][data-platform="mac"] .menu-ov.is-modern:not(.is-immersive) .m-top {
-  padding-left: 84px;
+:root[data-ui-mode="modern"][data-platform="mac"] .menu-ov.is-modern:not(.is-immersive) .m-top.r-modern-top {
+  margin-top: 40px;
 }
 
 :root[data-ui-mode="modern"] .reader-overlay-backdrop {

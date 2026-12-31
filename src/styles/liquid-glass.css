@@ -101,13 +101,6 @@
   -webkit-backdrop-filter: none;
 }
 
-:root[data-ui-mode="modern"] .glass-floating-surface.r-modern-top {
-  border-top: none;
-  border-left: none;
-  border-right: none;
-  border-radius: 0;
-}
-
 /* Accessibility: Reduced Transparency / Motion Fallback */
 @media (prefers-reduced-transparency: reduce) {
   :root[data-ui-mode="modern"] .glass-floating-surface {

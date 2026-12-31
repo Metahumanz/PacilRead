@@ -476,15 +476,12 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
 
 /* Modern adaptive floating bars & unified icon groups */
 .menu-ov.is-modern .m-top.r-modern-top {
-  margin: 0;
+  margin: 16px 20px 0;
   padding: 8px 16px;
   min-height: 52px;
   flex-wrap: nowrap;
   gap: 12px;
-  border-radius: 0;
-  border-top: none;
-  border-left: none;
-  border-right: none;
+  border-radius: 18px;
   color: var(--app-text);
 }
 
