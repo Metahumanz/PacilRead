@@ -1,4 +1,35 @@
-# PacilRead
+<div align="center">
+
+<a href="docs/screenshots/icon.png">
+  <img src="docs/screenshots/icon.png" alt="PacilRead 应用图标" width="148" />
+</a>
+
+<h1>PacilRead</h1>
+
+<p>
+  <a href="https://github.com/Metahumanz/PacilRead/stargazers"><img src="https://img.shields.io/github/stars/Metahumanz/PacilRead?style=flat-square&logo=github&label=Stars&color=FFD313&labelColor=1F2937" alt="GitHub Stars" /></a>
+  <a href="https://github.com/Metahumanz/PacilRead/releases/latest"><img src="https://img.shields.io/github/v/release/Metahumanz/PacilRead?style=flat-square&label=Release&color=2036CD&labelColor=1F2937" alt="Latest Release" /></a>
+  <a href="#下载安装"><img src="https://img.shields.io/badge/Desktop-Windows%20%C2%B7%20macOS-0A84FF?style=flat-square&labelColor=1F2937" alt="Windows & macOS" /></a>
+  <a href="#本地开发"><img src="https://img.shields.io/badge/Electron-Vue%203-47848F?style=flat-square&logo=electron&logoColor=white&labelColor=1F2937" alt="Electron & Vue 3" /></a>
+  <a href="#现在能做什么"><img src="https://img.shields.io/badge/Formats-TXT%20%C2%B7%20EPUB%20%C2%B7%20PDF-2E7D32?style=flat-square&labelColor=1F2937" alt="TXT · EPUB · PDF" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square&labelColor=1F2937" alt="License: GPLv3" /></a>
+  <a href="https://github.com/Metahumanz/PacilRead/issues"><img src="https://img.shields.io/github/issues/Metahumanz/PacilRead?style=flat-square&label=Issues&color=D97706&labelColor=1F2937" alt="Issues" /></a>
+</p>
+
+<p><strong>安静地读自己的本地书 —— 面向 Windows 与 macOS 的现代本地电子书阅读器。</strong></p>
+
+<p>
+  <a href="https://github.com/Metahumanz/PacilRead/releases/latest">下载桌面版</a> ·
+  <a href="#界面预览">界面预览</a> ·
+  <a href="#和-androidios-版一起用">多端协同</a> ·
+  <a href="#下载安装">安装说明</a> ·
+  <a href="https://github.com/Metahumanz/PacilReadMobile">Android 版</a> ·
+  <a href="https://github.com/Metahumanz/PacilRead-iOS">iOS 版</a>
+</p>
+
+</div>
+
+---
 
 PacilRead 是我给自己做的一款本地电子书阅读器，目前提供 Windows 和 macOS 桌面版。
 
@@ -6,7 +37,9 @@ PacilRead 是我给自己做的一款本地电子书阅读器，目前提供 Win
 
 它不提供书源，也不会推荐内容。书从哪里来、要读什么，都由你自己决定。
 
-[下载桌面版](https://github.com/Metahumanz/PacilRead/releases/latest) · [安装说明](#下载安装) · [Android 版](https://github.com/Metahumanz/PacilReadMobile)
+## 界面预览
+
+[![PacilRead](docs/screenshots/hero-desktop.png)](docs/screenshots/hero-desktop.png)
 
 ## 书架
 
@@ -95,8 +128,6 @@ Windows 11 可以选择 Mica、Mica Alt 或 Acrylic，也可以关闭窗口材�
 
 </details>
 
-新版截图来自 Windows 桌面版，使用示例书库，应用不附带这些书籍。
-
 ## 现在能做什么
 
 - 导入本地 TXT、EPUB 和 PDF，自动整理书名、作者、封面与章节
@@ -108,7 +139,8 @@ Windows 11 可以选择 Mica、Mica Alt 或 Acrylic，也可以关闭窗口材�
 - 选中文字后可以复制、搜索、替换、朗读，也可以生成引用分享卡
 - 支持 Edge TTS 和小米 MiMo 听书，窗口最小化后也能继续播放
 - 记录阅读时间，按日、周、月、年查看，还能导出图片报告
-- 通过 WebDAV 同步阅读进度，并和 Android 版 PacilRead 共享书签、规则、统计等阅读数据
+- 默认使用蓝色书签图标，可在「设置 → 外观显示 → 应用图标」切换经典图标
+- 通过 WebDAV 同步阅读进度，并与 Android、iOS 版 PacilRead 共享书签、规则、统计等阅读数据
 - 支持 WebDAV 全量和增量备份，书架数据、章节正文、封面与原始书籍文件都能恢复
 
 看书时也可以把窗口置顶，放在屏幕一边慢慢读。
@@ -119,11 +151,14 @@ Windows 11 可以选择 Mica、Mica Alt 或 Acrylic，也可以关闭窗口材�
 
 ![PacilRead Windows 年度阅读报告](docs/screenshots/year-report.jpg)
 
-## 和 Android 版一起用
+## 和 Android、iOS 版一起用
 
-Android 版在这里：[Metahumanz/PacilReadMobile](https://github.com/Metahumanz/PacilReadMobile)
+[![PacilRead 多端预览](docs/screenshots/multi-platform.png)](docs/screenshots/multi-platform.png)
 
-两端都可以单独使用。配置同一个 WebDAV 目录后，可以在电脑上读到一半，再到手机上接着读。阅读数据会跨端共享，窗口布局、主题细节这类平台设置则各自保存，避免电脑端的习惯覆盖手机端。
+- Android 版在这里：[Metahumanz/PacilReadMobile](https://github.com/Metahumanz/PacilReadMobile)
+- iOS 版在这里：[Metahumanz/PacilRead-iOS](https://github.com/Metahumanz/PacilRead-iOS)
+
+各端都可以单独使用。配置同一个 WebDAV 目录后，可以在电脑上读到一半，再到手机上接着读。阅读数据会跨端共享，窗口布局、主题细节这类平台设置则各自保存，避免电脑端的习惯覆盖移动端。
 
 PacilRead 也兼容 Legado 的本地 TXT、EPUB 阅读进度格式，但不支持书源，以后也没有接入书源的计划。
 
@@ -176,3 +211,13 @@ npm run electron:build:mac
 - [ReadAny](https://github.com/codedogQBY/ReadAny)
 
 感谢它们把代码和思路公开出来。
+
+## Star 趋势
+
+<a href="https://www.star-history.com/#Metahumanz/PacilRead&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Metahumanz/PacilRead&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Metahumanz/PacilRead&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Metahumanz/PacilRead&type=Date" width="100%" />
+  </picture>
+</a>
