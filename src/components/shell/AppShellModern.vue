@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppIcon from '../common/AppIcon.vue'
 import type { HomeNavItem } from '../../types/shell'
 
@@ -21,6 +21,26 @@ const sidebarRef = ref<HTMLElement | null>(null)
 let sidebarObserver: ResizeObserver | null = null
 let transitionSyncFrame: number | null = null
 let lastSentFrameKey = ''
+
+const activeBottomIndex = computed(() => props.homeNavItems.findIndex(item => item.active))
+
+const bottomIndicatorStyle = computed(() => {
+  const count = props.homeNavItems.length
+  const index = activeBottomIndex.value
+  if (count === 0 || index < 0) {
+    return { opacity: '0' }
+  }
+  const gapPx = 4
+  const padPx = 5
+  const totalInnerGap = (count - 1) * gapPx
+  const widthExpr = `calc((100% - ${padPx * 2 + totalInnerGap}px) / ${count})`
+  const translateXExpr = `translate3d(calc(${index * 100}% + ${index * gapPx}px), 0, 0)`
+  return {
+    opacity: '1',
+    width: widthExpr,
+    transform: translateXExpr,
+  }
+})
 
 const stopTransitionSync = () => {
   if (transitionSyncFrame !== null) {
@@ -181,7 +201,7 @@ onUnmounted(() => {
         >
           <span
             v-if="item.active && !isMacOS"
-            class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-full bg-[var(--app-accent)]"
+            class="modern-nav-indicator absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-full bg-[var(--app-accent)]"
           ></span>
           <AppIcon :name="item.iconName" :size="17" />
           <span
@@ -208,7 +228,7 @@ onUnmounted(() => {
         >
           <span
             v-if="item.active && !isMacOS"
-            class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-full bg-[var(--app-accent)]"
+            class="modern-nav-indicator absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-full bg-[var(--app-accent)]"
           ></span>
           <AppIcon :name="item.iconName" :size="17" />
           <span
@@ -278,30 +298,46 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Scrollable Content Area -->
+      <!-- Scrollable Content Area (extends edge-to-edge behind floating bottom pill) -->
       <div
         :class="[
           'flex-1 min-w-0 min-h-0',
           lockMainScroll
             ? 'flex flex-col overflow-hidden'
             : 'overflow-y-auto overflow-x-hidden custom-scrollbar',
-          lockMainScroll
-            ? (useBottomNav ? 'px-4 sm:px-6' : 'px-8 lg:px-10')
-            : (useBottomNav ? 'px-4 sm:px-6 pb-24' : 'px-8 lg:px-10 pb-10')
+          useBottomNav ? 'px-4 sm:px-6' : 'px-8 lg:px-10'
         ]"
       >
-        <slot name="banner" />
-        <slot />
+        <template v-if="lockMainScroll">
+          <slot name="banner" />
+          <slot />
+        </template>
+        <div v-else :class="useBottomNav ? 'pb-28' : 'pb-10'">
+          <slot name="banner" />
+          <slot />
+        </div>
       </div>
     </main>
+
+    <!-- Android-style soft bottom scrim behind floating pill nav -->
+    <div
+      v-if="useBottomNav"
+      class="modern-bottom-nav-scrim pointer-events-none"
+      aria-hidden="true"
+    ></div>
 
     <!-- Floating Bottom Pill Nav for Narrow Windows -->
     <nav
       v-if="useBottomNav"
-      class="app-bottom-nav modern-bottom-pill glass-floating-surface no-drag max-w-md mx-auto"
+      class="app-bottom-nav modern-bottom-pill glass-floating-surface no-drag mx-auto"
       :class="`is-${homeBottomNavStyle}`"
       aria-label="首页导航"
     >
+      <span
+        class="modern-bottom-pill-indicator"
+        :style="bottomIndicatorStyle"
+        aria-hidden="true"
+      ></span>
       <button
         v-for="item in homeNavItems"
         :key="item.key"

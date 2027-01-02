@@ -514,7 +514,7 @@ watch(
             <ModernUiUpgradeBanner v-if="appUiMode === 'classic'" />
           </template>
 
-          <Transition name="fade" mode="out-in">
+          <Transition :name="appUiMode === 'modern' ? 'app-page-switch' : 'fade'" mode="out-in">
             <BookshelfView
               v-if="currentView === 'bookshelf'"
               ref="bookshelfViewRef"
