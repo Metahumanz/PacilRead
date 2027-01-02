@@ -16,20 +16,28 @@ import { SETTING_KEYS_BY_SCOPE } from '../utils/settingsSchema'
 import {
   buildAnnualReadingReport,
   buildAnnualReportHtml,
+  buildReadingCalendarRecentDays,
+  buildReadingHabitInsights,
   buildReadingPeriodReport,
   buildReadingPeriodReportHtml,
   buildReadingReportRange,
   buildReadingCalendar,
   calculateLongestStreak,
   calculateReadingSpeed,
+  estimateBookProgressChars,
   estimateFinishTime,
+  isAtLatestReadingPeriod,
+  shiftReadingAnchorDate,
   type AnnualReadingReport,
   type AnnualReportMetricKey,
   type EstimatedFinish,
+  type ReadingHabitInsights,
   type ReadingPeriodReport,
   type ReadingReportPeriod,
   type ReadingCalendarDay,
   type ReadingSpeedStats,
+  type ReportColorTheme,
+  type ReportTemplateStyle,
   type MonthlyReportRangeMode,
   type WeeklyReportRangeMode,
   type YearlyReportRangeMode,
@@ -41,16 +49,33 @@ export {
   sanitizeWebdavDirectorySegment,
 } from '../utils/webdav'
 
+export {
+  buildReadingReportRange,
+  isAtLatestReadingPeriod,
+  shiftReadingAnchorDate,
+  type ReadingHabitInsights,
+  type ReportColorTheme,
+  type ReportTemplateStyle,
+}
+
 export type ReadingStatsPeriod = 'today' | 'week' | 'month' | 'year'
 export type ReadingStatsWeekMode = WeeklyReportRangeMode
 export type ReadingStatsMonthMode = MonthlyReportRangeMode
 export type ReadingStatsYearMode = YearlyReportRangeMode
 export type { ReadingPeriodReport, ReadingReportPeriod }
-export type AnnualReportImageTemplate = 'magazine' | 'wrapped'
-export type AnnualReportImageTheme = 'light' | 'dark'
+export type AnnualReportImageTemplate = ReportTemplateStyle
+export type AnnualReportImageTheme = ReportColorTheme
+export type ReportImageAspect = 'portrait' | 'landscape'
+
+export const REPORT_IMAGE_DIMENSIONS: Record<ReportImageAspect, { width: number; height: number }> = {
+  portrait: { width: 1080, height: 1920 },
+  landscape: { width: 1920, height: 1080 },
+}
 
 export const ANNUAL_REPORT_IMAGE_WIDTH = 1920
 export const ANNUAL_REPORT_IMAGE_HEIGHT = 1080
+
+export const ANOMALOUS_READING_SECONDS_THRESHOLD = 8 * 3600
 
 export interface ReadingStatsOverview {
   today: number
@@ -67,6 +92,7 @@ export interface ReadingStatsBookRankItem {
   bookTitle: string
   bookAuthor: string
   totalSeconds: number
+  totalChars: number
   lastUpdatedAt: number
   localBookId: number | null
   coverPath: string | null
@@ -79,7 +105,13 @@ export interface ReadingStatsBookDetail {
   coverPath: string | null
   lastRead: string
   progressIndex: number
+  chapterCount: number
+  progressPercent: number
+  readingStatus: string
   readingStatsKey: string
+  totalBookSeconds: number
+  totalBookChars: number
+  totalReadingDays: number
   speed: ReadingSpeedStats
   estimate: EstimatedFinish
 }
@@ -87,6 +119,34 @@ export interface ReadingStatsBookDetail {
 export interface ReadingCalendarSummary {
   days: ReadingCalendarDay[]
   longestStreak: number
+}
+
+export interface ReadingStatRecordView {
+  date: string
+  sourceDeviceId: string
+  shortDeviceId: string
+  isLocalDevice: boolean
+  bookIdentity: string
+  bookTitle: string
+  bookAuthor: string
+  localBookId: number | null
+  coverPath: string | null
+  durationSeconds: number
+  charCount: number
+  updatedAt: number
+  isAnomalous: boolean
+}
+
+export interface ReadingStatsSyncSummary {
+  deviceId: string
+  shortDeviceId: string
+  webdavEnabled: boolean
+  webdavStatsEnabled: boolean
+  localRecordCount: number
+  totalRecordCount: number
+  deviceCount: number
+  anomalousCount: number
+  latestUpdatedAt: number
 }
 
 interface ReadingStatsRowPayload {
@@ -269,6 +329,7 @@ function getPeriodRange(
     weekMode?: ReadingStatsWeekMode
     monthMode?: ReadingStatsMonthMode
     yearMode?: ReadingStatsYearMode
+    anchorDate?: string
   } = {},
 ): { start: string; end: string } {
   const reportPeriod: ReadingReportPeriod = period === 'today' ? 'day' : period
@@ -276,6 +337,7 @@ function getPeriodRange(
     weekMode: options.weekMode,
     monthMode: options.monthMode,
     yearMode: options.yearMode,
+    anchorDate: options.anchorDate,
   })
   return { start: range.startDate, end: range.endDate }
 }
@@ -716,6 +778,7 @@ export async function fetchReadingStatsBookRank(
     weekMode?: ReadingStatsWeekMode
     monthMode?: ReadingStatsMonthMode
     yearMode?: ReadingStatsYearMode
+    anchorDate?: string
   } = {},
 ): Promise<ReadingStatsBookRankItem[]> {
   const range = getPeriodRange(period, options)
@@ -725,16 +788,18 @@ export async function fetchReadingStatsBookRank(
   const allBooks = store.books.value
 
   // Group by bookIdentity, filter by date range
-  const groups = new Map<string, { totalSeconds: number; bookTitle: string; bookAuthor: string; lastUpdatedAt: number }>()
+  const groups = new Map<string, { totalSeconds: number; totalChars: number; bookTitle: string; bookAuthor: string; lastUpdatedAt: number }>()
   for (const row of allStats) {
     if (row.date < range.start || row.date > range.end) continue
     const g = groups.get(row.bookIdentity)
     if (g) {
       g.totalSeconds += row.durationSeconds
+      g.totalChars += row.charCount || 0
       g.lastUpdatedAt = Math.max(g.lastUpdatedAt, row.updatedAt)
     } else {
       groups.set(row.bookIdentity, {
         totalSeconds: row.durationSeconds,
+        totalChars: row.charCount || 0,
         bookTitle: row.bookTitle,
         bookAuthor: row.bookAuthor,
         lastUpdatedAt: row.updatedAt,
@@ -751,6 +816,7 @@ export async function fetchReadingStatsBookRank(
       bookTitle: g.bookTitle,
       bookAuthor: g.bookAuthor,
       totalSeconds: g.totalSeconds,
+      totalChars: g.totalChars,
       lastUpdatedAt: g.lastUpdatedAt,
       localBookId: matchingBook?.id ?? null,
       coverPath: matchingBook?.coverFile ?? null,
@@ -767,6 +833,19 @@ export async function fetchReadingStatsBookDetail(bookId: number): Promise<Readi
   const b = store.getBook(bookId)
   if (!b) return null
   const rows = store.getReadingStatsRows() as any[]
+  const bookRows = rows.filter(r => r.bookIdentity === b.readingStatsKey)
+  const totalBookSeconds = bookRows.reduce((s, r) => s + Number(r.durationSeconds || 0), 0)
+  const totalBookChars = bookRows.reduce((s, r) => s + Number(r.charCount || 0), 0)
+  const totalReadingDays = new Set(bookRows.filter(r => Number(r.durationSeconds || 0) > 0).map(r => r.date)).size
+  const charProgress = estimateBookProgressChars(b, store.chapters.value)
+  const progressPercent = b.readingStatus === 'finished'
+    ? 100
+    : charProgress.totalChars > 0
+      ? Math.min(100, Math.round((charProgress.readChars / charProgress.totalChars) * 100))
+      : b.chapterCount > 0
+        ? Math.min(100, Math.round(((b.progressIndex + 1) / b.chapterCount) * 100))
+        : 0
+
   return {
     id: b.id,
     title: b.title,
@@ -774,7 +853,13 @@ export async function fetchReadingStatsBookDetail(bookId: number): Promise<Readi
     coverPath: b.coverFile,
     lastRead: b.lastReadAt ? new Date(b.lastReadAt).toISOString() : '',
     progressIndex: b.progressIndex,
+    chapterCount: b.chapterCount,
+    progressPercent,
+    readingStatus: b.readingStatus || 'reading',
     readingStatsKey: b.readingStatsKey,
+    totalBookSeconds,
+    totalBookChars,
+    totalReadingDays,
     speed: calculateReadingSpeed(rows, { bookIdentity: b.readingStatsKey }),
     estimate: estimateFinishTime({
       book: b,
@@ -784,17 +869,148 @@ export async function fetchReadingStatsBookDetail(bookId: number): Promise<Readi
   }
 }
 
-export async function fetchReadingCalendar(bookId?: number | null): Promise<ReadingCalendarSummary> {
+export async function fetchReadingCalendar(
+  bookId?: number | null,
+  options: { anchorDate?: string; days?: number } = {},
+): Promise<ReadingCalendarSummary> {
   const store = useDataStore()
   if (!store.dataLoaded.value) await store.loadAllData()
   const bookIdentity = typeof bookId === 'number' ? store.getBook(bookId)?.readingStatsKey : null
-  const days = buildReadingCalendar(store.getReadingStatsRows() as any[], {
-    year: new Date().getFullYear(),
-    bookIdentity,
-  })
+  const allRows = store.getReadingStatsRows() as any[]
+  const days = options.days
+    ? buildReadingCalendarRecentDays(allRows, {
+        endDate: options.anchorDate,
+        days: options.days,
+        bookIdentity,
+      })
+    : buildReadingCalendar(allRows, {
+        year: options.anchorDate ? Number(options.anchorDate.slice(0, 4)) : new Date().getFullYear(),
+        bookIdentity,
+      })
   return {
     days,
     longestStreak: calculateLongestStreak(days),
+  }
+}
+
+export async function fetchReadingHabitInsights(options: {
+  period: ReadingReportPeriod
+  weekMode?: ReadingStatsWeekMode
+  monthMode?: ReadingStatsMonthMode
+  yearMode?: ReadingStatsYearMode
+  anchorDate?: string
+  bookId?: number | null
+}): Promise<ReadingHabitInsights> {
+  const store = useDataStore()
+  if (!store.dataLoaded.value) await store.loadAllData()
+  const bookIdentity = typeof options.bookId === 'number'
+    ? store.getBook(options.bookId)?.readingStatsKey ?? null
+    : null
+  const range = buildReadingReportRange(options.period, {
+    weekMode: options.weekMode,
+    monthMode: options.monthMode,
+    yearMode: options.yearMode,
+    anchorDate: options.anchorDate,
+  })
+  return buildReadingHabitInsights(store.getReadingStatsRows() as any[], range, { bookIdentity })
+}
+
+function toRecordView(
+  row: ReadingStatsRowPayload,
+  localDeviceId: string,
+  booksByIdentity: Map<string, { id: number; coverFile: string | null }>,
+): ReadingStatRecordView {
+  const match = booksByIdentity.get(row.bookIdentity)
+  const devId = row.sourceDeviceId || 'unknown'
+  return {
+    date: row.date,
+    sourceDeviceId: devId,
+    shortDeviceId: devId.slice(0, 6),
+    isLocalDevice: Boolean(localDeviceId && devId === localDeviceId),
+    bookIdentity: row.bookIdentity,
+    bookTitle: row.bookTitle || '未命名书籍',
+    bookAuthor: row.bookAuthor || '未知作者',
+    localBookId: match?.id ?? null,
+    coverPath: match?.coverFile ?? null,
+    durationSeconds: Number(row.durationSeconds || 0),
+    charCount: Number(row.charCount || 0),
+    updatedAt: Number(row.updatedAt || 0),
+    isAnomalous: Number(row.durationSeconds || 0) >= ANOMALOUS_READING_SECONDS_THRESHOLD,
+  }
+}
+
+export async function fetchReadingDayRecords(
+  date: string,
+  bookId?: number | null,
+): Promise<ReadingStatRecordView[]> {
+  const store = useDataStore()
+  if (!store.dataLoaded.value) await store.loadAllData()
+  const localDeviceId = useSettings().readingStatsDeviceId.value || ''
+  const targetIdentity = typeof bookId === 'number' ? store.getBook(bookId)?.readingStatsKey ?? null : null
+  const booksByIdentity = new Map(store.books.value.map(b => [b.readingStatsKey, { id: b.id, coverFile: b.coverFile }]))
+  return store.getReadingStatsRows()
+    .filter(r => r.date === date && (!targetIdentity || r.bookIdentity === targetIdentity))
+    .map(r => toRecordView(r as ReadingStatsRowPayload, localDeviceId, booksByIdentity))
+    .sort((a, b) => b.durationSeconds - a.durationSeconds || b.updatedAt - a.updatedAt)
+}
+
+export async function fetchAllReadingStatRecords(
+  bookId?: number | null,
+  range?: { start: string; end: string },
+): Promise<ReadingStatRecordView[]> {
+  const store = useDataStore()
+  if (!store.dataLoaded.value) await store.loadAllData()
+  const localDeviceId = useSettings().readingStatsDeviceId.value || ''
+  const targetIdentity = typeof bookId === 'number' ? store.getBook(bookId)?.readingStatsKey ?? null : null
+  const booksByIdentity = new Map(store.books.value.map(b => [b.readingStatsKey, { id: b.id, coverFile: b.coverFile }]))
+  return store.getReadingStatsRows()
+    .filter(r => {
+      if (targetIdentity && r.bookIdentity !== targetIdentity) return false
+      if (range && (r.date < range.start || r.date > range.end)) return false
+      return true
+    })
+    .map(r => toRecordView(r as ReadingStatsRowPayload, localDeviceId, booksByIdentity))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.durationSeconds - a.durationSeconds)
+}
+
+export async function updateReadingStatRecord(
+  key: { date: string; sourceDeviceId: string; bookIdentity: string },
+  patch: { durationSeconds: number; charCount: number },
+): Promise<boolean> {
+  return useDataStore().updateReadingStatRow(key, patch)
+}
+
+export async function deleteReadingStatRecord(
+  key: { date: string; sourceDeviceId: string; bookIdentity: string },
+): Promise<boolean> {
+  return useDataStore().deleteReadingStatRow(key)
+}
+
+export async function getReadingStatsSyncSummary(): Promise<ReadingStatsSyncSummary> {
+  const store = useDataStore()
+  if (!store.dataLoaded.value) await store.loadAllData()
+  const settings = useSettings()
+  const deviceId = settings.readingStatsDeviceId.value || ''
+  const rows = store.getReadingStatsRows()
+  const devices = new Set(rows.map(r => r.sourceDeviceId).filter(Boolean))
+  let latestUpdatedAt = 0
+  let anomalousCount = 0
+  let localRecordCount = 0
+  for (const r of rows) {
+    if (r.sourceDeviceId === deviceId && deviceId) localRecordCount++
+    if (Number(r.durationSeconds || 0) >= ANOMALOUS_READING_SECONDS_THRESHOLD) anomalousCount++
+    if (Number(r.updatedAt || 0) > latestUpdatedAt) latestUpdatedAt = Number(r.updatedAt || 0)
+  }
+  return {
+    deviceId,
+    shortDeviceId: deviceId ? deviceId.slice(0, 6) : '未分配',
+    webdavEnabled: Boolean(settings.webdavUrl.value.trim()),
+    webdavStatsEnabled: Boolean(settings.webdavUrl.value.trim() && settings.webdavSyncReadingStats.value),
+    localRecordCount,
+    totalRecordCount: rows.length,
+    deviceCount: devices.size,
+    anomalousCount,
+    latestUpdatedAt,
   }
 }
 
@@ -820,6 +1036,7 @@ export async function createReadingPeriodReport(options: {
   weekMode?: ReadingStatsWeekMode
   monthMode?: ReadingStatsMonthMode
   yearMode?: ReadingStatsYearMode
+  anchorDate?: string
   bookId?: number | null
 }): Promise<ReadingPeriodReport> {
   const store = useDataStore()
@@ -834,17 +1051,21 @@ export async function createReadingPeriodReport(options: {
     weekMode: options.weekMode,
     monthMode: options.monthMode,
     yearMode: options.yearMode,
+    anchorDate: options.anchorDate,
   })
   return buildReadingPeriodReport(store.getReadingStatsRows() as any[], store.books.value as any[], range, {
     bookIdentity,
   })
 }
 
-export async function exportAnnualReadingReport(format: 'html' | 'json'): Promise<void> {
-  const report = await createAnnualReadingReport()
+export async function exportAnnualReadingReport(
+  format: 'html' | 'json',
+  options: { year?: number; bookId?: number | null; template?: AnnualReportImageTemplate; theme?: AnnualReportImageTheme } = {},
+): Promise<void> {
+  const report = await createAnnualReadingReport(options.year, { bookId: options.bookId })
   const content = format === 'json'
     ? JSON.stringify(report, null, 2)
-    : buildAnnualReportHtml(report)
+    : buildAnnualReportHtml(report, { template: options.template, theme: options.theme })
   await window.electronAPI.dialog.saveTextFile({
     defaultPath: `PacilRead-${report.year}-年度报告.${format}`,
     content,
@@ -861,13 +1082,16 @@ export async function exportReadingPeriodReport(
     weekMode?: ReadingStatsWeekMode
     monthMode?: ReadingStatsMonthMode
     yearMode?: ReadingStatsYearMode
+    anchorDate?: string
     bookId?: number | null
+    template?: AnnualReportImageTemplate
+    theme?: AnnualReportImageTheme
   },
 ): Promise<void> {
   const report = await createReadingPeriodReport(options)
   const content = format === 'json'
     ? JSON.stringify(report, null, 2)
-    : buildReadingPeriodReportHtml(report)
+    : buildReadingPeriodReportHtml(report, { template: options.template, theme: options.theme })
   const bookSegment = report.scope === 'book' && report.bookTitle
     ? `-${sanitizeRemoteFileName(report.bookTitle)}`
     : ''
@@ -894,11 +1118,15 @@ async function renderReportImageCardDataUrl(options: {
   report: AnnualReadingReport | ReadingPeriodReport
   template: AnnualReportImageTemplate
   theme: AnnualReportImageTheme
+  aspect?: ReportImageAspect
   summaryMetrics?: AnnualReportMetricKey[]
 }): Promise<string> {
   if (typeof document === 'undefined') {
     throw new Error('当前环境不支持图片导出')
   }
+
+  const aspect: ReportImageAspect = options.aspect ?? 'landscape'
+  const dims = REPORT_IMAGE_DIMENSIONS[aspect]
 
   const stage = document.createElement('div')
   stage.className = 'report-export-stage'
@@ -906,8 +1134,8 @@ async function renderReportImageCardDataUrl(options: {
     position: 'fixed',
     left: '-99999px',
     top: '0',
-    width: `${ANNUAL_REPORT_IMAGE_WIDTH}px`,
-    height: `${ANNUAL_REPORT_IMAGE_HEIGHT}px`,
+    width: `${dims.width}px`,
+    height: `${dims.height}px`,
     overflow: 'hidden',
     pointerEvents: 'none',
     zIndex: '-1',
@@ -924,6 +1152,7 @@ async function renderReportImageCardDataUrl(options: {
       report: options.report,
       template: options.template,
       theme: options.theme,
+      aspect,
       summaryMetrics: options.summaryMetrics,
     }),
   })
@@ -935,8 +1164,8 @@ async function renderReportImageCardDataUrl(options: {
     if (!node) throw new Error('报告图片渲染失败')
 
     return await toPng(node, {
-      width: ANNUAL_REPORT_IMAGE_WIDTH,
-      height: ANNUAL_REPORT_IMAGE_HEIGHT,
+      width: dims.width,
+      height: dims.height,
       pixelRatio: 1,
       cacheBust: true,
     })
@@ -946,9 +1175,17 @@ async function renderReportImageCardDataUrl(options: {
   }
 }
 
+export async function copyReportImageToClipboard(dataUrl: string): Promise<void> {
+  const res = await window.electronAPI.clipboard.writeImage(dataUrl)
+  if (!res?.success) {
+    throw new Error('复制到剪贴板失败')
+  }
+}
+
 export async function renderAnnualReadingReportImageDataUrl(options: {
   template: AnnualReportImageTemplate
   theme: AnnualReportImageTheme
+  aspect?: ReportImageAspect
   year?: number
   bookId?: number | null
   summaryMetrics?: AnnualReportMetricKey[]
@@ -961,6 +1198,7 @@ export async function renderAnnualReadingReportImageDataUrl(options: {
     report,
     template: options.template,
     theme: options.theme,
+    aspect: options.aspect,
     summaryMetrics: options.summaryMetrics,
   })
   return { report, dataUrl }
@@ -969,6 +1207,7 @@ export async function renderAnnualReadingReportImageDataUrl(options: {
 export async function exportAnnualReadingReportImage(options: {
   template: AnnualReportImageTemplate
   theme: AnnualReportImageTheme
+  aspect?: ReportImageAspect
   year?: number
   bookId?: number | null
   summaryMetrics?: AnnualReportMetricKey[]
@@ -977,8 +1216,9 @@ export async function exportAnnualReadingReportImage(options: {
   const titleSegment = report.scope === 'book' && report.bookTitle
     ? `-${sanitizeRemoteFileName(report.bookTitle)}`
     : ''
+  const aspectSegment = options.aspect === 'portrait' ? '-9x16' : '-16x9'
   const result = await window.electronAPI.dialog.saveBinaryFile({
-    defaultPath: `PacilRead-${report.year}${titleSegment}-年度报告-${options.template}-${options.theme}.png`,
+    defaultPath: `PacilRead-${report.year}${titleSegment}-年度报告-${options.template}-${options.theme}${aspectSegment}.png`,
     dataUrl,
     filters: [{ name: 'PNG', extensions: ['png'] }],
   })
@@ -999,15 +1239,18 @@ export async function renderReadingPeriodReportImageDataUrl(options: {
   weekMode?: ReadingStatsWeekMode
   monthMode?: ReadingStatsMonthMode
   yearMode?: ReadingStatsYearMode
+  anchorDate?: string
   bookId?: number | null
   template: AnnualReportImageTemplate
   theme: AnnualReportImageTheme
+  aspect?: ReportImageAspect
 }): Promise<{ report: ReadingPeriodReport; dataUrl: string }> {
   const report = await createReadingPeriodReport({
     period: options.period,
     weekMode: options.weekMode,
     monthMode: options.monthMode,
     yearMode: options.yearMode,
+    anchorDate: options.anchorDate,
     bookId: options.bookId,
   })
   if (report.totalSeconds <= 0 && report.totalChars <= 0) {
@@ -1018,6 +1261,7 @@ export async function renderReadingPeriodReportImageDataUrl(options: {
     report,
     template: options.template,
     theme: options.theme,
+    aspect: options.aspect,
   })
   return { report, dataUrl }
 }
@@ -1027,16 +1271,19 @@ export async function exportReadingPeriodReportImage(options: {
   weekMode?: ReadingStatsWeekMode
   monthMode?: ReadingStatsMonthMode
   yearMode?: ReadingStatsYearMode
+  anchorDate?: string
   bookId?: number | null
   template: AnnualReportImageTemplate
   theme: AnnualReportImageTheme
+  aspect?: ReportImageAspect
 }): Promise<void> {
   const { report, dataUrl } = await renderReadingPeriodReportImageDataUrl(options)
   const bookSegment = report.scope === 'book' && report.bookTitle
     ? `-${sanitizeRemoteFileName(report.bookTitle)}`
     : ''
+  const aspectSegment = options.aspect === 'portrait' ? '-9x16' : '-16x9'
   const result = await window.electronAPI.dialog.saveBinaryFile({
-    defaultPath: `PacilRead${bookSegment}-${report.fileLabel}-图片-${options.template}-${options.theme}.png`,
+    defaultPath: `PacilRead${bookSegment}-${report.fileLabel}-${options.template}-${options.theme}${aspectSegment}.png`,
     dataUrl,
     filters: [{ name: 'PNG', extensions: ['png'] }],
   })

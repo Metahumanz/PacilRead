@@ -260,7 +260,13 @@ export function registerIpcHandlers(): void {
       event.sender.send('updater:status', { status: 'unsupported', message: '免安装版请手动下载并替换程序文件。' })
       return false
     }
-    autoUpdater.quitAndInstall(silent === true, true)
+    try {
+      autoUpdater.quitAndInstall(silent === true, true)
+      return true
+    } catch (err) {
+      event.sender.send('updater:status', { status: 'error', message: String(err) })
+      return false
+    }
   })
   
   ipcMain.handle('app:getVersion', async () => app.getVersion())

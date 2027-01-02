@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useSettings } from '../../composables/useSettings'
+import AppIcon from '../common/AppIcon.vue'
 
 interface SyncDiffItem {
   id: string
@@ -60,6 +61,7 @@ const {
 
 const settings = useSettings()
 const {
+  appUiMode,
   webdavUrl, webdavDir, webdavUser, webdavPass, webdavSync,
   webdavSyncBookshelf, webdavSyncFiles, webdavSyncUISettings,
   webdavSyncThemes, webdavSyncBackgrounds, webdavSyncReadingStats,
@@ -104,14 +106,17 @@ const formatTime = (value: number) => {
       
       <div class="p-4 app-row">
         <div class="flex items-start gap-4">
-          <span class="text-xl opacity-80 mt-0.5">☁️</span>
+          <span class="w-5 flex justify-center shrink-0 opacity-80 mt-0.5">
+            <AppIcon v-if="appUiMode === 'modern'" name="cloud" :size="18" />
+            <span v-else class="text-xl leading-none">☁️</span>
+          </span>
           <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between mb-3">
-              <div>
+            <div class="flex items-center justify-between gap-4 mb-3">
+              <div class="min-w-0">
                 <div class="text-[14px] font-medium app-title">WebDAV 进度同步桥接</div>
                 <div class="text-[12px] app-muted mt-0.5">完美兼容 Legado 数据簇的终端互转</div>
               </div>
-              <label class="flex items-center cursor-pointer relative">
+              <label class="flex items-center cursor-pointer relative shrink-0">
                 <input type="checkbox" v-model="webdavSync" @change="saveWebdav" class="peer sr-only" />
                 <div class="app-switch"></div>
               </label>
@@ -135,7 +140,7 @@ const formatTime = (value: number) => {
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div class="sm:col-span-2">
                   <label class="block text-[11px] app-muted mb-1">打开书架时预取云端进度数量</label>
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
                     <input
                       v-model.number="bookshelfProgressPrefetchLimit"
                       @change="saveWebdav"
@@ -158,7 +163,9 @@ const formatTime = (value: number) => {
                   <input type="password" v-model="webdavPass" @change="saveWebdav" placeholder="••••••••" class="app-input w-full px-3 py-1.5 text-[12px]" />
                 </div>
               </div>
-              <div v-if="webdavSync" class="app-divider mt-4 pt-4 border-t">
+              <div class="modern-collapse" :class="{ 'is-open': webdavSync }" :aria-hidden="!webdavSync">
+                <div class="modern-collapse-inner">
+                  <div class="app-divider mt-4 pt-4 border-t">
                 <label class="block text-[11px] app-muted mb-2 font-medium text-left">同步内容选择 (点击切换)</label>
                 <div class="flex flex-wrap gap-2 mb-5">
                   <button @click="webdavSyncBookshelf = !webdavSyncBookshelf; saveWebdav()" :class="{ 'is-active': webdavSyncBookshelf }" class="app-chip px-3 py-1 text-[11px] font-medium transition-all">书架内容</button>
@@ -172,31 +179,43 @@ const formatTime = (value: number) => {
                 <div class="flex flex-col gap-4">
                   <!-- Incremental Sync (Lite) -->
                   <div class="app-card p-3">
-                    <div class="flex items-center justify-between mb-2">
-                      <span class="text-[11px] font-bold app-muted uppercase tracking-wider">⚡ 增量同步 (推荐)</span>
-                      <span v-if="webdavLastLiteSync" class="text-[10px] text-emerald-500/70 font-mono">{{ webdavLastLiteSync }}</span>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                      <span class="text-[11.5px] font-semibold app-muted inline-flex items-center gap-1.5">
+                        <AppIcon v-if="appUiMode === 'modern'" name="zap" :size="13" />
+                        <span v-else>⚡</span>
+                        <span>增量同步 (推荐)</span>
+                      </span>
+                      <span v-if="webdavLastLiteSync" class="text-[10px] text-emerald-500/80 font-mono">{{ webdavLastLiteSync }}</span>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <button @click="incrementalBackup" :disabled="webdavSyncing || !webdavUrl" class="app-button app-button-primary flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
-                        <span>📤 同步基础数据</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <button @click="incrementalBackup" :disabled="webdavSyncing || !webdavUrl" class="app-button app-button-primary px-3 py-2 text-[12px] active:scale-95 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
+                        <AppIcon v-if="appUiMode === 'modern'" name="upload" :size="13" />
+                        <span v-else>📤</span>
+                        <span>同步基础数据</span>
                       </button>
-                      <button @click="incrementalRestore" :disabled="webdavSyncing || !webdavUrl" class="app-button flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
-                        <span>{{ syncDiffLoading ? '生成预览...' : '📥 恢复基础数据' }}</span>
+                      <button @click="incrementalRestore" :disabled="webdavSyncing || !webdavUrl" class="app-button px-3 py-2 text-[12px] active:scale-95 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
+                        <AppIcon v-if="appUiMode === 'modern'" :name="syncDiffLoading ? 'loader' : 'download'" :size="13" :class="{ 'animate-spin': syncDiffLoading }" />
+                        <span v-else>📥</span>
+                        <span>{{ syncDiffLoading ? '生成预览...' : '恢复基础数据' }}</span>
                       </button>
-                      <button @click="openSyncDiffPreview" :disabled="webdavSyncing || syncDiffLoading || !webdavUrl" class="app-button px-3 py-2 text-[12px] active:scale-95 disabled:opacity-50 whitespace-nowrap">
+                      <button @click="openSyncDiffPreview" :disabled="webdavSyncing || syncDiffLoading || !webdavUrl" class="app-button px-3 py-2 text-[12px] active:scale-95 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
                         差异预览
                       </button>
                     </div>
-                    <p class="mt-2 text-[10px] app-muted">同步书架轻量库、桌面设置 JSON 与阅读统计快照，跳过章节正文，速度更快。</p>
+                    <p class="mt-2 text-[10.5px] app-muted">同步书架轻量库、桌面设置 JSON 与阅读统计快照，跳过章节正文，速度更快。</p>
                   </div>
 
+                  <Transition name="modern-section-swap">
                   <div v-if="syncDiffPreview" class="app-card p-3 border border-[var(--app-accent)]/40">
                     <div class="flex items-center justify-between gap-3 mb-3">
-                      <div>
+                      <div class="min-w-0">
                         <div class="text-[12px] font-semibold app-title">WebDAV 差异预览</div>
                         <div class="text-[10px] app-muted mt-0.5">{{ formatTime(syncDiffPreview.generatedAt) }}</div>
                       </div>
-                      <button @click="closeSyncDiffPreview" :disabled="syncDiffApplying" class="app-icon-button w-8 h-8" title="关闭">✕</button>
+                      <button @click="closeSyncDiffPreview" :disabled="syncDiffApplying" class="app-icon-button w-8 h-8 inline-flex items-center justify-center shrink-0" title="关闭" aria-label="关闭差异预览">
+                        <AppIcon v-if="appUiMode === 'modern'" name="x" :size="15" />
+                        <span v-else>✕</span>
+                      </button>
                     </div>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center mb-3">
                       <div class="app-chip px-2 py-1 text-[10px]">冲突 {{ syncDiffPreview.summary.conflict }}</div>
@@ -256,35 +275,66 @@ const formatTime = (value: number) => {
                       <button @click="closeSyncDiffPreview" :disabled="syncDiffApplying" class="app-button px-3 py-2 text-[12px] disabled:opacity-50">取消</button>
                     </div>
                   </div>
+                  </Transition>
 
                   <!-- Full Sync (Snapshot) -->
                   <div class="app-card p-3">
-                    <div class="flex items-center justify-between mb-2">
-                      <span class="text-[11px] font-bold app-muted uppercase tracking-wider">📦 全量备份 (镜像)</span>
-                      <span v-if="webdavLastSync" class="text-[10px] text-amber-500/70 font-mono">{{ webdavLastSync }}</span>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                      <span class="text-[11.5px] font-semibold app-muted inline-flex items-center gap-1.5">
+                        <AppIcon v-if="appUiMode === 'modern'" name="package" :size="13" />
+                        <span v-else>📦</span>
+                        <span>全量备份 (镜像)</span>
+                      </span>
+                      <span v-if="webdavLastSync" class="text-[10px] text-amber-500/80 font-mono">{{ webdavLastSync }}</span>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <button @click="fullBackup" :disabled="webdavSyncing || !webdavUrl" class="app-button app-button-positive flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
-                        <span>📤 备份全量镜像</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button @click="fullBackup" :disabled="webdavSyncing || !webdavUrl" class="app-button app-button-positive px-3 py-2 text-[12px] active:scale-95 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
+                        <AppIcon v-if="appUiMode === 'modern'" name="upload" :size="13" />
+                        <span v-else>📤</span>
+                        <span>备份全量镜像</span>
                       </button>
-                      <button @click="fullRestore" :disabled="webdavSyncing || !webdavUrl" class="app-button flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
-                        <span>📥 恢复全量镜像</span>
+                      <button @click="fullRestore" :disabled="webdavSyncing || !webdavUrl" class="app-button px-3 py-2 text-[12px] active:scale-95 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
+                        <AppIcon v-if="appUiMode === 'modern'" name="download" :size="13" />
+                        <span v-else>📥</span>
+                        <span>恢复全量镜像</span>
                       </button>
                     </div>
-                    <p class="mt-2 text-[10px] app-muted">保存共享 JSON 数据、chapter_text 正文、封面、桌面设置 JSON 与阅读统计目录。</p>
+                    <p class="mt-2 text-[10.5px] app-muted">保存共享 JSON 数据、chapter_text 正文、封面、桌面设置 JSON 与阅读统计目录。</p>
                   </div>
                 </div>
 
-                <div v-if="webdavSyncing" class="text-center mt-3 text-[11px] text-blue-400 animate-pulse flex items-center justify-center gap-2">
-                  <span class="w-2 h-2 bg-blue-400 rounded-full"></span>
-                  {{ webdavSyncStatus || '正在处理同步请求...' }}
+                <div v-if="webdavSyncing" class="text-center mt-3 text-[11.5px] text-[var(--app-accent)] flex items-center justify-center gap-2">
+                  <AppIcon v-if="appUiMode === 'modern'" name="loader" :size="13" class="animate-spin" />
+                  <span v-else class="w-2 h-2 bg-blue-400 rounded-full animate-pulse"></span>
+                  <span>{{ webdavSyncStatus || '正在处理同步请求...' }}</span>
+                </div>
+              </div>
                 </div>
               </div>
 
               <!-- WebDAV Test Connection -->
-              <div class="app-divider flex items-center justify-between pt-2 border-t mt-3">
-                <span class="text-[12px] min-h-[18px]" :class="webdavTestResult.includes('✅') ? 'text-emerald-400' : 'text-red-400'">{{ webdavTestResult }}</span>
-                <button @click="testWebdav" :disabled="webdavTesting" class="app-button px-4 py-1.5 text-[13px] disabled:opacity-50">探测网络</button>
+              <div class="app-divider flex flex-wrap items-center justify-between gap-2 pt-3 border-t mt-3">
+                <span
+                  class="text-[12px] min-h-[18px] inline-flex items-center gap-1.5 min-w-0"
+                  :class="webdavTestResult.includes('成功')
+                    ? 'app-positive-text'
+                    : webdavTestResult.includes('连接中')
+                      ? 'app-muted'
+                      : 'app-danger-text'"
+                >
+                  <template v-if="webdavTestResult">
+                    <AppIcon
+                      v-if="appUiMode === 'modern'"
+                      :name="webdavTestResult.includes('成功') ? 'check-circle' : webdavTestResult.includes('连接中') ? 'loader' : 'alert-circle'"
+                      :size="14"
+                      :class="{ 'animate-spin': webdavTestResult.includes('连接中') }"
+                    />
+                    <span class="truncate">{{ webdavTestResult }}</span>
+                  </template>
+                </span>
+                <button @click="testWebdav" :disabled="webdavTesting" class="app-button px-4 py-1.5 text-[12.5px] shrink-0 whitespace-nowrap disabled:opacity-50">
+                  {{ webdavTesting ? '探测中...' : '探测网络' }}
+                </button>
               </div>
             </div>
           </div>

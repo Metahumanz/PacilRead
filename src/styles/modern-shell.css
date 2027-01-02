@@ -367,8 +367,12 @@
   color: var(--app-text-secondary);
   font-size: 13px;
   font-weight: 500;
-  transition: background var(--app-motion), color var(--app-motion);
+  transition: background var(--app-motion), color var(--app-motion), transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
+}
+
+:root[data-ui-mode="modern"] .modern-nav-item:active {
+  transform: scale(0.98);
 }
 
 :root[data-ui-mode="modern"] .modern-nav-item:hover {
@@ -382,19 +386,200 @@
   font-weight: 600;
 }
 
+:root[data-ui-mode="modern"] .modern-nav-indicator {
+  animation: modern-nav-indicator-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
+}
+
+@keyframes modern-nav-indicator-in {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) scaleY(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-50%) scaleY(1);
+  }
+}
+
 :root[data-ui-mode="modern"][data-platform="mac"] .modern-nav-item.is-active {
   background: color-mix(in srgb, var(--app-text) 9%, transparent);
   color: var(--app-text);
 }
 
+:root[data-ui-mode="modern"] .modern-bottom-nav-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 88px;
+  z-index: 30;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--app-surface) 74%, transparent) 0%,
+    color-mix(in srgb, var(--app-surface) 32%, transparent) 52%,
+    transparent 100%
+  );
+}
+
 :root[data-ui-mode="modern"] .modern-bottom-pill {
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  max-width: 420px;
   border-radius: 999px;
-  padding: 6px;
-  background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent);
-  border: 1px solid color-mix(in srgb, var(--app-border) 90%, transparent);
+  padding: 5px;
+  gap: 4px;
+  background: color-mix(in srgb, var(--app-surface-raised) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app-border) 88%, transparent);
   box-shadow: var(--app-shadow-hover);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+}
+
+:root[data-ui-mode="modern"] .modern-bottom-pill-indicator {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 0;
+  background: color-mix(in srgb, var(--app-accent) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app-accent) 44%, transparent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--app-accent) 18%, transparent);
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+:root[data-ui-mode="modern"] .modern-bottom-pill .app-bottom-nav-button {
+  position: relative;
+  z-index: 1;
+  min-height: 46px;
+  gap: 2px;
+  border-color: transparent;
+  background: transparent;
+  transition: color 180ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms ease;
+}
+
+:root[data-ui-mode="modern"] .modern-bottom-pill .app-bottom-nav-button svg {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-ui-mode="modern"] .modern-bottom-pill .app-bottom-nav-button:hover:not(.is-active) {
+  background: color-mix(in srgb, var(--app-text) 5%, transparent);
+}
+
+:root[data-ui-mode="modern"] .modern-bottom-pill .app-bottom-nav-button:active {
+  transform: scale(0.94);
+}
+
+:root[data-ui-mode="modern"] .modern-bottom-pill .app-bottom-nav-button.is-active {
+  border-color: transparent;
+  background: transparent;
+  color: var(--app-text);
+}
+
+:root[data-ui-mode="modern"] .modern-bottom-pill .app-bottom-nav-button.is-active svg {
+  transform: scale(1.06);
+}
+
+/* Global Modern Motion Primitives */
+:root[data-ui-mode="modern"] .app-page-switch-enter-active {
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-ui-mode="modern"] .app-page-switch-leave-active {
+  transition: opacity 140ms cubic-bezier(0.4, 0, 1, 1), transform 140ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+:root[data-ui-mode="modern"] .app-page-switch-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+:root[data-ui-mode="modern"] .app-page-switch-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+:root[data-ui-mode="modern"] .floating-bar-rise-enter-active {
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-ui-mode="modern"] .floating-bar-rise-leave-active {
+  transition: opacity 160ms cubic-bezier(0.4, 0, 1, 1), transform 160ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+:root[data-ui-mode="modern"] .floating-bar-rise-enter-from,
+:root[data-ui-mode="modern"] .floating-bar-rise-leave-to {
+  opacity: 0;
+  transform: translateY(16px) scale(0.96);
+}
+
+:root[data-ui-mode="modern"] .modern-section-swap-enter-active {
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-ui-mode="modern"] .modern-section-swap-leave-active {
+  transition: opacity 140ms cubic-bezier(0.4, 0, 1, 1), transform 140ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+:root[data-ui-mode="modern"] .modern-section-swap-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+:root[data-ui-mode="modern"] .modern-section-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.modern-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modern-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.modern-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-ui-mode="modern"] .modern-nav-indicator {
+    animation: none;
+  }
+
+  :root[data-ui-mode="modern"] .modern-bottom-pill-indicator,
+  :root[data-ui-mode="modern"] .app-page-switch-enter-active,
+  :root[data-ui-mode="modern"] .app-page-switch-leave-active,
+  :root[data-ui-mode="modern"] .floating-bar-rise-enter-active,
+  :root[data-ui-mode="modern"] .floating-bar-rise-leave-active,
+  :root[data-ui-mode="modern"] .modern-section-swap-enter-active,
+  :root[data-ui-mode="modern"] .modern-section-swap-leave-active,
+  .modern-collapse {
+    transition-duration: 60ms !important;
+  }
+
+  :root[data-ui-mode="modern"] .app-page-switch-enter-from,
+  :root[data-ui-mode="modern"] .app-page-switch-leave-to,
+  :root[data-ui-mode="modern"] .floating-bar-rise-enter-from,
+  :root[data-ui-mode="modern"] .floating-bar-rise-leave-to,
+  :root[data-ui-mode="modern"] .modern-section-swap-enter-from,
+  :root[data-ui-mode="modern"] .modern-section-swap-leave-to {
+    transform: none;
+  }
 }
 
 :root[data-ui-mode="modern"] .settings-category-button {

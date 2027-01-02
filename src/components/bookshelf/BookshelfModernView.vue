@@ -22,6 +22,10 @@ const props = defineProps<{
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const addMenuButtonRef = ref<HTMLElement | null>(null)
 const sortMenuButtonRef = ref<HTMLElement | null>(null)
+const searchFocused = ref(false)
+const sortPulseKey = ref(0)
+const isSwitchingViewMode = ref(false)
+let viewSwitchResetTimer: ReturnType<typeof setTimeout> | null = null
 
 const showAddMenu = ref(false)
 const showSortMenu = ref(false)
@@ -121,6 +125,12 @@ const addMenuItems = computed<AnchoredMenuItem[]>(() => [
   },
 ])
 
+const sortLabelMap: Record<BookshelfSortOrder, string> = {
+  recent: '最近阅读',
+  title: '书名',
+  progress: '阅读进度',
+}
+
 const sortMenuItems = computed<AnchoredMenuItem[]>(() => {
   const options: Array<{ key: BookshelfSortOrder; label: string }> = [
     { key: 'recent', label: '最近阅读' },
@@ -131,9 +141,42 @@ const sortMenuItems = computed<AnchoredMenuItem[]>(() => {
     key: opt.key,
     label: opt.label,
     active: bookshelfSortOrder.value === opt.key,
-    onSelect: () => { void setSortOrder(opt.key) },
+    onSelect: () => {
+      if (bookshelfSortOrder.value !== opt.key) {
+        sortPulseKey.value++
+      }
+      void setSortOrder(opt.key)
+    },
   }))
 })
+
+const handleSwitchViewMode = (mode: 'grid' | 'list') => {
+  if (viewMode.value === mode) return
+  isSwitchingViewMode.value = true
+  if (viewSwitchResetTimer !== null) clearTimeout(viewSwitchResetTimer)
+  void setViewMode(mode)
+  viewSwitchResetTimer = setTimeout(() => {
+    isSwitchingViewMode.value = false
+    viewSwitchResetTimer = null
+  }, 360)
+}
+
+const onBookItemBeforeLeave = (el: Element) => {
+  if (isSwitchingViewMode.value) return
+  const htmlEl = el as HTMLElement
+  const parent = htmlEl.offsetParent as HTMLElement | null
+  if (!parent) return
+  const elRect = htmlEl.getBoundingClientRect()
+  const parentRect = parent.getBoundingClientRect()
+  htmlEl.style.width = `${elRect.width}px`
+  htmlEl.style.height = `${elRect.height}px`
+  htmlEl.style.left = `${elRect.left - parentRect.left}px`
+  htmlEl.style.top = `${elRect.top - parentRect.top}px`
+  htmlEl.style.position = 'absolute'
+  htmlEl.style.margin = '0'
+  htmlEl.style.pointerEvents = 'none'
+  htmlEl.style.zIndex = '0'
+}
 
 const bookMenuItems = computed<AnchoredMenuItem[]>(() => {
   const book = contextMenuState.value.book
@@ -249,23 +292,31 @@ const handleBatchDialogKeydown = (e: KeyboardEvent) => {
 }
 
 onMounted(() => window.addEventListener('keydown', handleBatchDialogKeydown, true))
-onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown, true))
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleBatchDialogKeydown, true)
+  if (viewSwitchResetTimer !== null) {
+    clearTimeout(viewSwitchResetTimer)
+    viewSwitchResetTimer = null
+  }
+})
 </script>
 
 <template>
   <div class="pt-3 min-h-[calc(100vh-9rem)] md:min-h-[calc(100vh-5.5rem)] flex flex-col">
-    <!-- Row 1: Title & Primary Actions -->
-    <div class="flex flex-wrap items-center justify-between gap-4 mb-3.5">
-      <div class="min-w-0">
+    <!-- Compact Responsive Header: single row on lg+, balanced 2-row on smaller screens (single DOM instance per control) -->
+    <div class="flex flex-wrap lg:flex-nowrap items-center gap-x-3 gap-y-3 mb-4">
+      <!-- Title -->
+      <div class="order-1 flex-1 min-w-[120px]">
         <h2 class="app-title text-[22px] font-semibold tracking-tight">我的书架</h2>
-        <p class="app-muted text-[12.5px] mt-0.5">{{ bookshelfStatusText }}</p>
+        <p class="app-muted text-[12.5px] mt-0.5 truncate">{{ bookshelfStatusText }}</p>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0">
+      <!-- Primary Actions (Row 1 right on <lg, far right after divider on lg+) -->
+      <div class="order-2 lg:order-3 flex items-center gap-2 shrink-0 lg:pl-2.5 lg:border-l lg:border-[color-mix(in_srgb,var(--app-border)_70%,transparent)]">
         <button
           type="button"
           data-testid="toggle-management-mode"
-          class="app-button modern-ctrl-md px-3.5 text-[13px] gap-1.5"
+          class="app-button modern-ctrl-md px-3.5 text-[13px] gap-1.5 transition-transform active:scale-[0.97]"
           :class="{ 'app-button-primary': managementMode }"
           @click="setManagementMode(!managementMode)"
         >
@@ -279,7 +330,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
           type="button"
           data-testid="bookshelf-add-menu-trigger"
           :disabled="importing"
-          class="app-button app-button-primary modern-ctrl-md px-3.5 text-[13px] gap-1.5 disabled:opacity-45"
+          class="app-button app-button-primary modern-ctrl-md px-3.5 text-[13px] gap-1.5 transition-transform active:scale-[0.97] disabled:opacity-45"
           @click="showAddMenu = !showAddMenu"
         >
           <AppIcon v-if="importing" name="loader" :size="14" class="animate-spin" />
@@ -287,89 +338,116 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
           <span class="whitespace-nowrap">{{ importing ? '导入中...' : '添加' }}</span>
         </button>
       </div>
-    </div>
 
-    <!-- Row 2: Search & Icon-only Utility Group -->
-    <div class="flex flex-wrap items-center gap-2.5 mb-4">
-      <div class="relative flex-1 min-w-[160px]">
-        <AppIcon
-          name="search"
-          :size="15"
-          class="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-55 pointer-events-none z-10"
-        />
-        <input
-          ref="searchInputRef"
-          v-model="searchQuery"
-          type="text"
-          placeholder="搜索书名、作者或标签..."
-          class="app-input modern-ctrl-md w-full !rounded-full pl-9 pr-9 text-[13px]"
-        />
-        <button
-          v-if="searchQuery"
-          type="button"
-          class="app-icon-button absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full"
-          title="清空搜索"
-          aria-label="清空搜索"
-          @click="searchQuery = ''"
+      <!-- Toolbar: compact search + utility icons (Row 2 on <lg, middle on lg+) -->
+      <div class="order-3 lg:order-2 basis-full lg:basis-auto flex items-center gap-2 shrink-0">
+        <div
+          class="bookshelf-search-box relative flex-1 min-w-[130px] max-w-[320px] lg:flex-none lg:max-w-none transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          :class="searchFocused || searchQuery ? 'lg:w-[272px] xl:w-[300px]' : 'lg:w-[220px] xl:w-[244px]'"
         >
-          <AppIcon name="x" :size="12" />
-        </button>
-      </div>
+          <AppIcon
+            name="search"
+            :size="14"
+            class="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-55 pointer-events-none z-10 transition-opacity"
+            :class="{ 'opacity-90 text-[var(--app-accent)]': searchFocused }"
+          />
+          <input
+            ref="searchInputRef"
+            v-model="searchQuery"
+            type="text"
+            placeholder="搜索书名、作者或标签..."
+            class="app-input modern-ctrl-md w-full !rounded-full pl-9 pr-8 text-[12.5px]"
+            @focus="searchFocused = true"
+            @blur="searchFocused = false"
+          />
+          <Transition name="bookshelf-fade">
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="app-icon-button absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full"
+              title="清空搜索"
+              aria-label="清空搜索"
+              @click="searchQuery = ''"
+            >
+              <AppIcon name="x" :size="12" />
+            </button>
+          </Transition>
+        </div>
 
-      <!-- Pure Icon Utility Group (All strictly 36px high) -->
-      <div class="flex items-center gap-2 shrink-0 ml-auto">
-        <button
-          type="button"
-          data-testid="bookshelf-filter-toggle"
-          class="app-button modern-icon-btn-md relative"
-          :class="{ 'app-button-primary': showFilterPanel || hasActiveFilters }"
-          title="筛选书籍"
-          aria-label="筛选书籍"
-          @click="toggleFilterPanel"
-        >
-          <AppIcon name="filter" :size="15" />
-          <span
-            v-if="activeFilterBadgeCount > 0"
-            class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--app-accent)] text-[var(--app-text-on-primary)] text-[10px] font-semibold leading-none flex items-center justify-center ring-2 ring-[var(--app-surface)]"
-          >
-            {{ activeFilterBadgeCount }}
-          </span>
-        </button>
-
-        <button
-          ref="sortMenuButtonRef"
-          type="button"
-          data-testid="bookshelf-sort-trigger"
-          class="app-button modern-icon-btn-md"
-          :class="{ 'app-button-primary': showSortMenu }"
-          title="排序方式"
-          aria-label="排序方式"
-          @click="showSortMenu = !showSortMenu"
-        >
-          <AppIcon name="arrow-up-down" :size="15" />
-        </button>
-
-        <div class="app-card modern-segmented shrink-0" role="group" aria-label="视图模式">
+        <!-- Utility Icon Group (strictly 36px high) -->
+        <div class="flex items-center gap-2 shrink-0 ml-auto lg:ml-0">
           <button
             type="button"
-            class="modern-segmented-btn"
-            :class="viewMode === 'grid' ? 'bg-[var(--app-accent)] text-[var(--app-text-on-primary)]' : 'app-muted hover:text-[var(--app-text)]'"
-            title="网格视图"
-            aria-label="网格视图"
-            @click="setViewMode('grid')"
+            data-testid="bookshelf-filter-toggle"
+            class="app-button modern-icon-btn-md relative transition-transform active:scale-95"
+            :class="{ 'app-button-primary': showFilterPanel || hasActiveFilters }"
+            title="筛选书籍"
+            aria-label="筛选书籍"
+            @click="toggleFilterPanel"
           >
-            <AppIcon name="grid" :size="15" />
+            <AppIcon name="filter" :size="15" />
+            <Transition name="bookshelf-pop">
+              <span
+                v-if="activeFilterBadgeCount > 0"
+                class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--app-accent)] text-[var(--app-text-on-primary)] text-[10px] font-semibold leading-none flex items-center justify-center ring-2 ring-[var(--app-surface)]"
+              >
+                {{ activeFilterBadgeCount }}
+              </span>
+            </Transition>
           </button>
+
           <button
+            ref="sortMenuButtonRef"
             type="button"
-            class="modern-segmented-btn"
-            :class="viewMode === 'list' ? 'bg-[var(--app-accent)] text-[var(--app-text-on-primary)]' : 'app-muted hover:text-[var(--app-text)]'"
-            title="列表视图"
-            aria-label="列表视图"
-            @click="setViewMode('list')"
+            data-testid="bookshelf-sort-trigger"
+            class="app-button modern-icon-btn-md relative transition-transform active:scale-95"
+            :class="{ 'app-button-primary': showSortMenu }"
+            :title="`排序方式：${sortLabelMap[bookshelfSortOrder]}`"
+            aria-label="排序方式"
+            @click="showSortMenu = !showSortMenu"
           >
-            <AppIcon name="list" :size="15" />
+            <span :key="sortPulseKey" class="inline-flex items-center justify-center bookshelf-sort-icon">
+              <AppIcon name="arrow-up-down" :size="15" />
+            </span>
+            <span
+              v-if="bookshelfSortOrder !== 'recent' && !showSortMenu"
+              class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--app-accent)]"
+            ></span>
           </button>
+
+          <div
+            class="app-card modern-segmented bookshelf-segmented relative shrink-0"
+            role="group"
+            aria-label="视图模式"
+          >
+            <span
+              class="bookshelf-segmented-thumb"
+              :class="{ 'is-list': viewMode === 'list' }"
+              aria-hidden="true"
+            ></span>
+            <button
+              type="button"
+              class="modern-segmented-btn relative z-10"
+              :class="viewMode === 'grid' ? 'text-[var(--app-text-on-primary)]' : 'app-muted hover:text-[var(--app-text)]'"
+              title="网格视图"
+              aria-label="网格视图"
+              :aria-pressed="viewMode === 'grid'"
+              @click="handleSwitchViewMode('grid')"
+            >
+              <AppIcon name="grid" :size="15" />
+            </button>
+            <button
+              type="button"
+              class="modern-segmented-btn relative z-10"
+              :class="viewMode === 'list' ? 'text-[var(--app-text-on-primary)]' : 'app-muted hover:text-[var(--app-text)]'"
+              title="列表视图"
+              aria-label="列表视图"
+              :aria-pressed="viewMode === 'list'"
+              @click="handleSwitchViewMode('list')"
+            >
+              <AppIcon name="list" :size="15" />
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -546,12 +624,16 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
       </button>
     </div>
 
-    <!-- MODERN UNIFIED GRID VIEW -->
-    <div
-      v-if="!loading && filteredBooks.length > 0 && viewMode === 'grid'"
-      class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-5"
-      :class="managementMode ? 'pb-12 md:pb-6' : 'pb-28 md:pb-10'"
-    >
+    <!-- MODERN UNIFIED GRID / LIST VIEW WITH TRANSITIONS -->
+    <Transition v-if="!loading && filteredBooks.length > 0" name="bookshelf-view" mode="out-in">
+      <div v-if="viewMode === 'grid'" key="modern-grid-view">
+        <TransitionGroup
+          tag="div"
+          name="bookshelf-item"
+          class="bookshelf-motion-stage relative grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-5"
+          :class="managementMode ? 'pb-16 md:pb-6' : 'pb-4'"
+          @before-leave="onBookItemBeforeLeave"
+        >
       <div
         v-for="book in filteredBooks"
         :key="book.id"
@@ -675,6 +757,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
       <!-- Grid Add Entry (Aligned Unified Card Silhouette) -->
       <button
         v-if="bookshelfShowAddEntry && !managementMode"
+        key="__add-book-card__"
         type="button"
         :disabled="importing"
         class="app-card app-card-hover overflow-hidden flex flex-col border-dashed disabled:opacity-50 text-center"
@@ -691,14 +774,18 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
           <span class="text-[11px] app-muted mt-0.5">支持 TXT / EPUB / PDF</span>
         </div>
       </button>
-    </div>
+        </TransitionGroup>
+      </div>
 
-    <!-- MODERN LIST VIEW -->
-    <div
-      v-if="!loading && filteredBooks.length > 0 && viewMode === 'list'"
-      class="flex flex-col gap-2"
-      :class="managementMode ? 'pb-12 md:pb-6' : 'pb-28 md:pb-10'"
-    >
+      <!-- MODERN LIST VIEW -->
+      <div v-else key="modern-list-view">
+        <TransitionGroup
+          tag="div"
+          name="bookshelf-item"
+          class="bookshelf-motion-stage relative flex flex-col gap-2"
+          :class="managementMode ? 'pb-16 md:pb-6' : 'pb-4'"
+          @before-leave="onBookItemBeforeLeave"
+        >
       <div
         v-for="book in filteredBooks"
         :key="'modern-list-' + book.id"
@@ -767,6 +854,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
 
       <button
         v-if="bookshelfShowAddEntry && !managementMode"
+        key="__add-book-row__"
         type="button"
         :disabled="importing"
         class="app-card app-card-hover flex items-center justify-center gap-2 p-3.5 text-[13px] app-title font-medium border-dashed disabled:opacity-50"
@@ -776,14 +864,16 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
         <AppIcon v-else name="plus" :size="15" />
         <span>{{ importing ? '导入中...' : '添加书籍' }}</span>
       </button>
-    </div>
+        </TransitionGroup>
+      </div>
+    </Transition>
 
     <!-- Bottom Centered Floating Batch Management Bar -->
-    <Transition name="fade">
+    <Transition name="floating-bar-rise">
       <div
         v-if="managementMode"
         data-testid="bookshelf-floating-batch-bar"
-        class="modern-floating-bar glass-floating-surface sticky bottom-20 md:bottom-5 mx-auto mt-auto w-fit z-40 max-w-full"
+        class="modern-floating-bar glass-floating-surface sticky bottom-[88px] md:bottom-5 mx-auto mt-auto w-fit z-40 max-w-full"
       >
         <span class="app-badge modern-ctrl-sm px-3 text-[12px] font-medium whitespace-nowrap">
           已选 {{ selectedCount }} 本
@@ -852,5 +942,125 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
 .bookshelf-selected {
   border-color: var(--app-accent) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-accent) 45%, transparent);
+}
+
+/* Segmented sliding thumb */
+.bookshelf-segmented-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(var(--ctrl-h-md, 36px) - 8px);
+  height: calc(var(--ctrl-h-md, 36px) - 8px);
+  border-radius: calc(var(--app-radius-button, 8px) - 3px);
+  background: var(--app-accent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--app-accent) 28%, transparent);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bookshelf-segmented-thumb.is-list {
+  transform: translateX(calc(var(--ctrl-h-md, 36px) - 6px));
+}
+
+/* Sort icon pulse on change */
+.bookshelf-sort-icon {
+  animation: bookshelf-sort-pop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bookshelf-sort-pop {
+  0% { transform: scale(0.86) rotate(-14deg); }
+  60% { transform: scale(1.08) rotate(6deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+/* Grid <-> List view switch transition */
+.bookshelf-view-enter-active {
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bookshelf-view-leave-active {
+  transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1), transform 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.bookshelf-view-enter-from {
+  opacity: 0;
+  transform: translateY(8px) scale(0.99);
+}
+
+.bookshelf-view-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.99);
+}
+
+/* Sort & filter FLIP transition group */
+.bookshelf-item-move {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bookshelf-item-enter-active {
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bookshelf-item-leave-active {
+  transition: opacity 180ms cubic-bezier(0.4, 0, 1, 1), transform 180ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.bookshelf-item-enter-from {
+  opacity: 0;
+  transform: scale(0.94) translateY(8px);
+}
+
+.bookshelf-item-leave-to {
+  opacity: 0;
+  transform: scale(0.9);
+}
+
+/* Filter badge & clear button micro transitions */
+.bookshelf-fade-enter-active,
+.bookshelf-fade-leave-active {
+  transition: opacity 160ms ease;
+}
+
+.bookshelf-fade-enter-from,
+.bookshelf-fade-leave-to {
+  opacity: 0;
+}
+
+.bookshelf-pop-enter-active,
+.bookshelf-pop-leave-active {
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bookshelf-pop-enter-from,
+.bookshelf-pop-leave-to {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bookshelf-segmented-thumb,
+  .bookshelf-view-enter-active,
+  .bookshelf-view-leave-active,
+  .bookshelf-item-move,
+  .bookshelf-item-enter-active,
+  .bookshelf-item-leave-active,
+  .bookshelf-fade-enter-active,
+  .bookshelf-fade-leave-active,
+  .bookshelf-pop-enter-active,
+  .bookshelf-pop-leave-active {
+    transition-duration: 60ms !important;
+  }
+
+  .bookshelf-sort-icon {
+    animation: none;
+  }
+
+  .bookshelf-view-enter-from,
+  .bookshelf-view-leave-to,
+  .bookshelf-item-enter-from,
+  .bookshelf-item-leave-to {
+    transform: none;
+  }
 }
 </style>

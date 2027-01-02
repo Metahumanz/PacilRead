@@ -171,7 +171,7 @@ onMounted(() => {
   <div
     class="pt-6"
     :class="isModern
-      ? (managementMode ? 'min-h-[calc(100vh-9rem)] md:min-h-[calc(100vh-5.5rem)] flex flex-col pb-4' : 'pb-20')
+      ? (managementMode ? 'min-h-[calc(100vh-9rem)] md:min-h-[calc(100vh-5.5rem)] flex flex-col pb-4' : 'pb-4')
       : 'pb-20'"
   >
     <!-- Modern 2-Row Header -->
@@ -199,11 +199,11 @@ onMounted(() => {
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5 mb-5">
-        <div class="relative flex-1 min-w-[min(180px,100%)]">
+        <div class="relative flex-1 min-w-[min(180px,100%)] max-w-[380px] group">
           <AppIcon
             name="search"
             :size="15"
-            class="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-55 pointer-events-none z-10"
+            class="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-55 pointer-events-none z-10 transition-colors group-focus-within:opacity-95 group-focus-within:text-[var(--app-accent)]"
           />
           <input
             v-model="searchQuery"
@@ -211,16 +211,18 @@ onMounted(() => {
             placeholder="搜索书名、章节或摘要..."
             class="app-input modern-ctrl-md w-full !rounded-full pl-9 pr-9 text-[13px]"
           />
-          <button
-            v-if="searchQuery"
-            type="button"
-            class="app-icon-button absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full"
-            title="清空搜索"
-            aria-label="清空搜索"
-            @click="searchQuery = ''"
-          >
-            <AppIcon name="x" :size="12" />
-          </button>
+          <Transition name="bookmark-fade">
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="app-icon-button absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full"
+              title="清空搜索"
+              aria-label="清空搜索"
+              @click="searchQuery = ''"
+            >
+              <AppIcon name="x" :size="12" />
+            </button>
+          </Transition>
         </div>
 
         <select
@@ -331,7 +333,13 @@ onMounted(() => {
       </p>
     </div>
 
-    <div v-else class="app-card app-divide-y overflow-hidden" :class="isModern && managementMode ? 'mb-6' : ''">
+    <TransitionGroup
+      v-else
+      tag="div"
+      name="bookmark-item"
+      class="app-card app-divide-y overflow-hidden relative"
+      :class="isModern && managementMode ? 'mb-6' : ''"
+    >
       <div
         v-for="bookmark in filteredBookmarks"
         :key="bookmark.uuid"
@@ -345,15 +353,17 @@ onMounted(() => {
         @click="handleRowClick(bookmark)"
         @keydown.enter.prevent="handleRowClick(bookmark)"
       >
-        <div
-          v-if="managementMode"
-          class="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors"
-          :class="selectedUuids.has(bookmark.uuid)
-            ? 'bg-[var(--app-accent)] border-[var(--app-accent)] text-[var(--app-text-on-primary)]'
-            : 'border-[var(--app-border-strong)] bg-transparent'"
-        >
-          <AppIcon v-if="selectedUuids.has(bookmark.uuid)" name="check" :size="13" :stroke-width="2.5" />
-        </div>
+        <Transition name="bookmark-check">
+          <div
+            v-if="managementMode"
+            class="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors overflow-hidden"
+            :class="selectedUuids.has(bookmark.uuid)
+              ? 'bg-[var(--app-accent)] border-[var(--app-accent)] text-[var(--app-text-on-primary)]'
+              : 'border-[var(--app-border-strong)] bg-transparent'"
+          >
+            <AppIcon v-if="selectedUuids.has(bookmark.uuid)" name="check" :size="13" :stroke-width="2.5" />
+          </div>
+        </Transition>
 
         <BookCover
           class="w-12 h-16 rounded-[var(--app-radius-input)] shrink-0 border border-[var(--app-border)]"
@@ -376,25 +386,27 @@ onMounted(() => {
           <div class="app-muted text-[11px]">{{ formatTime(bookmark.updatedAt) }}</div>
           <div v-if="!bookmark.bookId" class="text-[11px] text-[var(--app-warning)] mt-2">未绑定本地书籍</div>
         </div>
-        <button
-          v-if="!managementMode"
-          type="button"
-          class="app-icon-button p-2 shrink-0 text-[var(--app-text-muted)] hover:text-[var(--app-danger)]"
-          title="删除书签"
-          @click.stop="removeBookmark(bookmark)"
-        >
-          <AppIcon v-if="isModern" name="trash" :size="16" />
-          <template v-else>🗑️</template>
-        </button>
+        <Transition name="bookmark-fade">
+          <button
+            v-if="!managementMode"
+            type="button"
+            class="app-icon-button p-2 shrink-0 text-[var(--app-text-muted)] hover:text-[var(--app-danger)]"
+            title="删除书签"
+            @click.stop="removeBookmark(bookmark)"
+          >
+            <AppIcon v-if="isModern" name="trash" :size="16" />
+            <template v-else>🗑️</template>
+          </button>
+        </Transition>
       </div>
-    </div>
+    </TransitionGroup>
 
     <!-- Bottom Floating Batch Management Bar (Modern) -->
-    <Transition name="fade">
+    <Transition name="floating-bar-rise">
       <div
         v-if="isModern && managementMode && filteredBookmarks.length > 0"
         data-testid="bookmarks-floating-batch-bar"
-        class="modern-floating-bar glass-floating-surface sticky bottom-20 md:bottom-5 mx-auto mt-auto w-fit z-40 max-w-full"
+        class="modern-floating-bar glass-floating-surface sticky bottom-[88px] md:bottom-5 mx-auto mt-auto w-fit z-40 max-w-full"
       >
         <button
           type="button"
@@ -427,3 +439,65 @@ onMounted(() => {
     </Transition>
   </div>
 </template>
+
+<style scoped>
+.bookmark-item-move {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bookmark-item-enter-active {
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bookmark-item-leave-active {
+  transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1), transform 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.bookmark-item-enter-from,
+.bookmark-item-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.bookmark-check-enter-active,
+.bookmark-check-leave-active {
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1), margin 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bookmark-check-enter-from,
+.bookmark-check-leave-to {
+  opacity: 0;
+  width: 0;
+  margin-right: -1rem;
+  transform: scale(0.6);
+}
+
+.bookmark-fade-enter-active,
+.bookmark-fade-leave-active {
+  transition: opacity 160ms ease;
+}
+
+.bookmark-fade-enter-from,
+.bookmark-fade-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bookmark-item-move,
+  .bookmark-item-enter-active,
+  .bookmark-item-leave-active,
+  .bookmark-check-enter-active,
+  .bookmark-check-leave-active,
+  .bookmark-fade-enter-active,
+  .bookmark-fade-leave-active {
+    transition-duration: 60ms;
+  }
+
+  .bookmark-item-enter-from,
+  .bookmark-item-leave-to,
+  .bookmark-check-enter-from,
+  .bookmark-check-leave-to {
+    transform: none;
+  }
+}
+</style>

@@ -32,7 +32,14 @@ const { notifications, dismissNotification } = useNotifications()
 .toast-warning .toast-mark { color: #a65d00; background: rgba(245, 158, 11, .18); }
 .toast-message { font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .toast-close { border: 0; padding: 0 2px; color: var(--app-text-muted); background: transparent; font-size: 20px; line-height: 1; cursor: pointer; }
-.toast-enter-active, .toast-leave-active { transition: opacity .18s ease, transform .18s ease; }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(8px); }
-@media (max-width: 520px) { .toast-host { bottom: 14px; right: 12px; width: calc(100vw - 24px); } }
+.toast-enter-active { transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.toast-leave-active { transition: opacity 160ms cubic-bezier(0.4, 0, 1, 1), transform 160ms cubic-bezier(0.4, 0, 1, 1); }
+.toast-move { transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+.toast-enter-from { opacity: 0; transform: translateY(12px) scale(0.96); }
+.toast-leave-to { opacity: 0; transform: translateX(18px) scale(0.96); }
+@media (max-width: 768px) { .toast-host { bottom: 86px; right: 12px; width: calc(100vw - 24px); } }
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter-active, .toast-leave-active, .toast-move { transition-duration: 60ms; }
+  .toast-enter-from, .toast-leave-to { transform: none; }
+}
 </style>
