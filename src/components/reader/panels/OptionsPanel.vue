@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onBeforeUnmount } from 'vue'
-import { useSettings } from '../../../composables/useSettings'
+import { useSettings, type ReaderModernMenuLayout } from '../../../composables/useSettings'
 import type { FlipMode, SimulationDoublePageTurnMode } from '../../../types/pagination'
 import type { ReaderBook } from '../../../types/entities'
 import { notifyError } from '../../../composables/useNotifications'
@@ -23,8 +23,14 @@ const {
   readerAutoNightEnabled, readerAutoNightCustomPolicy,
   hudTopLeft, hudTopCenter, hudTopRight,
   hudBottomLeft, hudBottomCenter, hudBottomRight, hudFollowPage,
-  hudTopMargin, hudBottomMargin
+  hudTopMargin, hudBottomMargin,
+  appUiMode, readerModernMenuLayout,
 } = settings
+
+const setReaderModernMenuLayout = (layout: ReaderModernMenuLayout) => {
+  readerModernMenuLayout.value = layout
+  saveSetting('reader_modern_menu_layout', layout)
+}
 
 // Book info editing
 const editTitle = ref('')
@@ -128,6 +134,15 @@ const saveAutoNight = () => {
 
     <div class="sp-divider"></div>
     <div class="panel-section-title">阅读与翻页</div>
+
+    <div class="sr" v-if="appUiMode === 'modern'">
+      <label>菜单样式</label>
+      <div class="btn-group">
+        <button type="button" @click="setReaderModernMenuLayout('capsule')" :class="{active: readerModernMenuLayout==='capsule'}">双胶囊</button>
+        <button type="button" @click="setReaderModernMenuLayout('dock')" :class="{active: readerModernMenuLayout==='dock'}">双岛</button>
+        <button type="button" @click="setReaderModernMenuLayout('edge')" :class="{active: readerModernMenuLayout==='edge'}">通栏</button>
+      </div>
+    </div>
     
     <div class="sr">
       <label>进度调节</label>

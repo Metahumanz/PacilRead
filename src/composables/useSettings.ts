@@ -118,6 +118,11 @@ export type ResolvedAppStyle = AppLightStyleVariant | AppDarkStyleVariant
 export type ReaderAutoNightPolicy = 'preserve' | 'override'
 export type HomeNavMode = 'sidebar' | 'bottom' | 'drawer'
 export type HomeManualNavMode = 'sidebar' | 'bottom'
+export type ReaderModernMenuLayout = 'capsule' | 'dock' | 'edge'
+
+export const normalizeReaderModernMenuLayout = (value: unknown): ReaderModernMenuLayout => (
+  value === 'dock' || value === 'edge' ? value : 'capsule'
+)
 
 // ---- Singleton State ----
 const fontSize = ref(20)
@@ -210,6 +215,7 @@ const homeNavPortraitMode = ref<HomeNavMode>('bottom')
 const homeNavLandscapeMode = ref<HomeNavMode>('sidebar')
 const homeSidebarPresentation = ref('fixed')
 const homeFixedSidebarStyle = ref('expanded')
+const readerModernMenuLayout = ref<ReaderModernMenuLayout>('capsule')
 
 // App chrome appearance
 const appThemeMode = ref<AppThemeMode>('system')
@@ -527,6 +533,9 @@ export function useSettings() {
       }
       if (v('home_sidebar_presentation') !== undefined) homeSidebarPresentation.value = v('home_sidebar_presentation')! || 'fixed'
       if (v('home_fixed_sidebar_style') !== undefined) homeFixedSidebarStyle.value = v('home_fixed_sidebar_style')! || 'expanded'
+      if (v('reader_modern_menu_layout') !== undefined) {
+        readerModernMenuLayout.value = normalizeReaderModernMenuLayout(v('reader_modern_menu_layout'))
+      }
       if (v('app_theme_mode') !== undefined) {
         const am = v('app_theme_mode')!
         appThemeMode.value = am === 'light' || am === 'dark' ? am : 'system'
@@ -674,6 +683,7 @@ export function useSettings() {
     homeNavAutoSwitchEnabled, homeNavManualMode,
     homeBottomNavStyle, homeNavPortraitMode, homeNavLandscapeMode,
     homeSidebarPresentation, homeFixedSidebarStyle,
+    readerModernMenuLayout,
     appThemeMode, appLightStyleVariant, appDarkStyleVariant, glassOpacityPercent,
     appUiMode, appUiModeMigratedFromLegacy, appModernPromptDismissed,
     appThemeConfigJson, appThemePresetsJson, appThemeUndoSnapshotJson, readerThemeUndoSnapshotJson,

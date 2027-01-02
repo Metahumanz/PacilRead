@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useSettings, type HomeManualNavMode } from '../../composables/useSettings'
+import { useSettings, type HomeManualNavMode, type ReaderModernMenuLayout } from '../../composables/useSettings'
 import AppIcon from '../common/AppIcon.vue'
 
 const { setAspectRatio } = defineProps<{
@@ -17,8 +17,20 @@ const {
   bookshelfPinSeriesFilter,
   bookshelfPinStatusFilter,
   bookshelfShowsQuickTagStrip,
+  readerModernMenuLayout,
   saveSetting,
 } = settings
+
+const readerMenuLayoutOptions: Array<{ value: ReaderModernMenuLayout; label: string; hint: string }> = [
+  { value: 'capsule', label: '镜像双胶囊', hint: '上下同宽同高单行细胶囊，遮挡最少' },
+  { value: 'dock', label: '对称双岛', hint: '上下等宽同心圆角，保留完整双行章节栏' },
+  { value: 'edge', label: '贴边通栏', hint: '紧贴窗口上下边缘铺满，经典桌面阅读感' },
+]
+
+const setReaderMenuLayout = async (layout: ReaderModernMenuLayout) => {
+  readerModernMenuLayout.value = layout
+  await saveSetting('reader_modern_menu_layout', layout)
+}
 
 const saveFilterPref = async (key: string, value: boolean) => {
   await saveSetting(key, value ? 'true' : 'false')
@@ -140,6 +152,33 @@ const setAutoRule = async (target: 'portrait' | 'landscape', mode: 'sidebar' | '
         </div>
       </div>
       
+      <div v-if="appUiMode === 'modern'" class="p-4 app-row">
+        <div class="flex items-start gap-4">
+          <span class="w-5 flex justify-center shrink-0 opacity-80 mt-0.5">
+            <AppIcon name="layout" :size="18" />
+          </span>
+          <div class="flex-1 min-w-0">
+            <div class="text-[14px] font-medium app-title">阅读菜单样式</div>
+            <div class="text-[12px] app-muted mt-0.5 mb-3">
+              自定义现代版阅读界面上下工具栏的形态，切换即时生效
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+              <button
+                v-for="opt in readerMenuLayoutOptions"
+                :key="opt.value"
+                type="button"
+                @click="setReaderMenuLayout(opt.value)"
+                class="app-button p-3 text-left"
+                :class="{ 'app-button-primary': readerModernMenuLayout === opt.value }"
+              >
+                <span class="block text-[13px] font-semibold">{{ opt.label }}</span>
+                <span class="block text-[11.5px] opacity-75 mt-0.5">{{ opt.hint }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="p-4 app-row">
         <div class="flex items-start gap-4">
           <span class="w-5 flex justify-center shrink-0 opacity-80 mt-0.5">
