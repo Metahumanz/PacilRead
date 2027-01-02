@@ -72,9 +72,11 @@ const {
   appVersion,
   updateStatus,
   updateDetail,
+  updateStateKind,
   updateAvailable,
   updateReady,
   isDownloading,
+  isInstalling,
   updateManual,
   initializeUpdaterStatus,
   checkForUpdate,
@@ -177,7 +179,7 @@ const saveWebdav = async () => {
 }
 
 const testWebdav = async () => {
-  if (!webdavUrl.value) { webdavTestResult.value = '❌ 请填写服务器地址'; return }
+  if (!webdavUrl.value) { webdavTestResult.value = '请填写服务器地址'; return }
   webdavTesting.value = true
   webdavTestResult.value = '连接中...'
   try {
@@ -186,9 +188,9 @@ const testWebdav = async () => {
     const res = await window.electronAPI.webdav.request({
       url: webdavUrl.value, method: 'PROPFIND', headers: { 'Authorization': `Basic ${auth}`, 'Depth': '0' }
     })
-    if (res.error) webdavTestResult.value = '❌ 连接异常: ' + res.error
+    if (res.error) webdavTestResult.value = '连接异常: ' + res.error
     else if (res.status && res.status >= 200 && res.status < 300) {
-      webdavTestResult.value = '✅ 连接成功！'
+      webdavTestResult.value = '连接成功！'
       let syncBaseURL = webdavUrl.value
       if (webdavDir.value) syncBaseURL += webdavDir.value
       const pacilReadBaseUrl = buildPacilReadBaseUrl(webdavUrl.value, webdavDir.value)
@@ -204,9 +206,9 @@ const testWebdav = async () => {
       await window.electronAPI.webdav.request({ url: `${pacilReadBaseUrl}${webdavDesktopSettingsDir.value}/`, method: 'MKCOL', headers: { 'Authorization': `Basic ${auth}` } })
       await window.electronAPI.webdav.request({ url: `${pacilReadBaseUrl}${webdavDesktopSettingsDir.value}/backgrounds/`, method: 'MKCOL', headers: { 'Authorization': `Basic ${auth}` } })
     }
-    else webdavTestResult.value = `❌失败(HTTP ${res.status}): ` + (res.data ? res.data.substring(0, 30) : '')
+    else webdavTestResult.value = `连接失败 (HTTP ${res.status}): ` + (res.data ? res.data.substring(0, 30) : '')
   } catch (e: any) {
-    webdavTestResult.value = '❌ 错误: ' + (e?.message || String(e))
+    webdavTestResult.value = '连接错误: ' + (e?.message || String(e))
   } finally {
     webdavTesting.value = false
   }
@@ -1127,9 +1129,11 @@ const activeCategoryItems = computed<SettingsPaneItem[]>(() => {
           totalDataSize: totalDataSize.value,
           updateStatus: updateStatus.value,
           updateDetail: updateDetail.value,
+          updateStateKind: updateStateKind.value,
           updateAvailable: updateAvailable.value,
           updateReady: updateReady.value,
           isDownloading: isDownloading.value,
+          isInstalling: isInstalling.value,
           updateManual: updateManual.value,
           downloadUpdate, installNow, checkForUpdate, toggleSilentUpdate,
         },
@@ -1196,12 +1200,15 @@ onMounted(async () => {
       </nav>
 
       <main ref="contentScrollRef" class="settings-category-content custom-scrollbar">
-        <KeepAlive :max="5">
-          <SettingsCategoryPane
-            :key="activeCategory"
-            :items="activeCategoryItems"
-          />
-        </KeepAlive>
+        <Transition name="settings-pane" mode="out-in">
+          <KeepAlive :max="5">
+            <SettingsCategoryPane
+              :key="activeCategory"
+              class="settings-category-pane-inner"
+              :items="activeCategoryItems"
+            />
+          </KeepAlive>
+        </Transition>
       </main>
     </div>
 
@@ -1253,20 +1260,35 @@ onMounted(async () => {
 .settings-layout { flex:1; min-height:0; display:grid; grid-template-columns:180px minmax(0, 1fr); align-items:stretch; gap:30px; }
 .settings-category-nav { align-self:start; max-height:100%; overflow-y:auto; display:grid; gap:6px; padding-bottom:16px; scrollbar-width:none; }
 .settings-category-nav::-webkit-scrollbar { display:none; }
-.settings-category-button { display:grid; grid-template-columns:24px 1fr; gap:10px; align-items:start; width:100%; padding:11px 12px; border:1px solid transparent; border-radius:12px; color:var(--app-text-muted); background:transparent; text-align:left; cursor:pointer; transition:background .18s ease, border-color .18s ease, color .18s ease; }
+.settings-category-button { display:grid; grid-template-columns:24px 1fr; gap:10px; align-items:start; width:100%; padding:11px 12px; border:1px solid transparent; border-radius:12px; color:var(--app-text-muted); background:transparent; text-align:left; cursor:pointer; transition:background .18s ease, border-color .18s ease, color .18s ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1); }
+.settings-category-button:active { transform:scale(0.98); }
 .settings-category-button:hover { color:var(--app-text); background:var(--app-surface-secondary); }
 .settings-category-button.active { color:var(--app-accent); border-color:color-mix(in srgb, var(--app-accent) 30%, transparent); background:color-mix(in srgb, var(--app-accent) 10%, transparent); }
 .settings-category-button strong { display:block; font-size:13px; line-height:1.45; }
 .settings-category-button small { display:block; margin-top:2px; font-size:10px; line-height:1.4; color:var(--app-text-muted); }
-.settings-category-icon { display:grid; place-items:center; width:23px; height:23px; border-radius:7px; background:var(--app-surface); font-size:13px; }
-.settings-category-content { min-width:0; min-height:0; height:100%; overflow-y:auto; overflow-x:hidden; padding:4px 8px 64px 2px; overscroll-behavior:contain; }
-:global(.home-main-bottom) .settings-category-content { padding-bottom:104px; }
+.settings-category-icon { display:grid; place-items:center; width:23px; height:23px; border-radius:7px; background:var(--app-surface); font-size:13px; transition:background .18s ease, color .18s ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.settings-category-button.active .settings-category-icon { transform:scale(1.06); }
+.settings-category-content { min-width:0; min-height:0; height:100%; overflow-y:auto; overflow-x:hidden; padding:4px 8px 0 2px; overscroll-behavior:contain; }
+.settings-category-pane-inner { padding-bottom:64px; }
+.settings-pane-enter-active { transition:opacity 210ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+.settings-pane-leave-active { transition:opacity 130ms cubic-bezier(0.4, 0, 1, 1), transform 130ms cubic-bezier(0.4, 0, 1, 1); }
+.settings-pane-enter-from { opacity:0; transform:translateY(8px); }
+.settings-pane-leave-to { opacity:0; transform:translateY(-4px); }
 @media (max-width:768px) {
   .settings-header { margin-bottom:14px; }
   .settings-layout { display:flex; flex-direction:column; gap:12px; }
   .settings-category-nav { flex-shrink:0; display:flex; gap:8px; margin:0 -4px; padding:4px 4px 6px; overflow-x:auto; overflow-y:hidden; }
   .settings-category-button { flex:0 0 auto; display:flex; align-items:center; width:auto; padding:9px 12px; white-space:nowrap; }
   .settings-category-button small { display:none; }
-  .settings-category-content { flex:1; padding:4px 4px 104px 2px; }
+  .settings-category-content { flex:1 1 0%; height:auto; min-height:0; padding:4px 4px 0 2px; }
+  .settings-category-pane-inner { padding-bottom:108px; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .settings-pane-enter-active, .settings-pane-leave-active { transition-duration:60ms; }
+  .settings-pane-enter-from, .settings-pane-leave-to { transform:none; }
+}
+</style>
+
+<style>
+.home-main-bottom .settings-category-pane-inner { padding-bottom:108px; }
 </style>

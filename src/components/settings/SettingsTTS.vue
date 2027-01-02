@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
 import { useSettings } from '../../composables/useSettings'
+import AppIcon from '../common/AppIcon.vue'
 
 const { saveMiMoKey } = defineProps<{
   saveMiMoKey: () => void | Promise<void>
 }>()
 
 const settings = useSettings()
-const { ttsEngine, ttsVoice, ttsRate, ttsMiMoApiKey, ttsMiMoVoice, saveTtsSettings } = settings
+const { appUiMode, ttsEngine, ttsVoice, ttsRate, ttsMiMoApiKey, ttsMiMoVoice, saveTtsSettings } = settings
 
 const TEST_TEXT = '这是一段测试文本朗读。祝你阅读愉快。'
 
@@ -200,8 +201,11 @@ onUnmounted(() => {
     <div class="app-card app-card-hover app-divide-y">
       <div class="p-4 app-row">
         <div class="flex items-start gap-4">
-          <span class="text-xl opacity-80 mt-0.5">🎙️</span>
-          <div class="flex-1">
+          <span class="w-5 flex justify-center shrink-0 opacity-80 mt-0.5">
+            <AppIcon v-if="appUiMode === 'modern'" name="mic" :size="18" />
+            <span v-else class="text-xl leading-none">🎙️</span>
+          </span>
+          <div class="flex-1 min-w-0">
             <div class="text-[14px] font-medium app-title">朗读设置</div>
             <div class="text-[12px] app-muted mt-0.5 mb-3">选择默认朗读引擎，并用短文本快速测试当前朗读效果</div>
             <div class="app-card app-card-strong p-4 space-y-3">
@@ -213,18 +217,21 @@ onUnmounted(() => {
                   <option value="mimo">小米 MiMo</option>
                 </select>
               </div>
-              <label class="block text-[11px] app-muted mb-1">API Key</label>
-              <div class="flex gap-2">
-                <input type="password" v-model="ttsMiMoApiKey" @change="saveMiMoKey" placeholder="在此输入您的 API Key..." class="app-input flex-1 px-3 py-1.5 text-[12px]" />
-                <a href="https://platform.xiaomimimo.com/#/console/api-keys" target="_blank" class="app-button px-3 py-1.5 text-[11px] flex items-center">获取 Key</a>
+              <div>
+                <label class="block text-[11px] app-muted mb-1">API Key</label>
+                <div class="flex flex-wrap sm:flex-nowrap gap-2">
+                  <input type="password" v-model="ttsMiMoApiKey" @change="saveMiMoKey" placeholder="在此输入您的 API Key..." class="app-input flex-1 min-w-0 px-3 py-1.5 text-[12px]" />
+                  <a href="https://platform.xiaomimimo.com/#/console/api-keys" target="_blank" class="app-button shrink-0 whitespace-nowrap px-3 py-1.5 text-[12px] inline-flex items-center justify-center">获取 Key</a>
+                </div>
               </div>
               <div class="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   @click="testTts"
                   :disabled="isTesting"
-                  class="app-button app-button-primary px-4 py-1.5 text-[12px] disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="app-button app-button-primary px-4 py-1.5 text-[12px] inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {{ isTesting ? '测试中...' : '测试朗读' }}
+                  <AppIcon v-if="appUiMode === 'modern' && isTesting" name="loader" :size="13" class="animate-spin" />
+                  <span>{{ isTesting ? '测试中...' : '测试朗读' }}</span>
                 </button>
                 <span v-if="testStatus" class="text-[12px] app-muted">{{ testStatus }}</span>
               </div>

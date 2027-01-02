@@ -237,11 +237,11 @@ const handleUndoAppSync = async () => {
         <!-- UI Mode Switch (Modern / Classic) -->
         <div class="p-4 app-row">
           <div class="flex items-start gap-4 mb-4">
-            <span class="mt-0.5 opacity-80">
+            <span class="w-5 flex justify-center shrink-0 mt-0.5 opacity-80">
               <AppIcon v-if="appUiMode === 'modern'" name="layout" :size="18" />
               <span v-else class="text-xl leading-none">❖</span>
             </span>
-            <div>
+            <div class="min-w-0">
               <div class="text-[14px] font-medium app-title">界面风格</div>
               <div class="text-[12px] app-muted mt-0.5">
                 在现代原生质感与熟悉经典界面间即时切换，数据与进度完全互通
@@ -266,17 +266,31 @@ const handleUndoAppSync = async () => {
         </div>
 
         <div v-if="classicIcon !== null" class="p-4 app-row">
-          <div class="text-[14px] font-medium app-title">应用图标</div>
-          <div class="text-[12px] app-muted mt-1 mb-3">
-            仅更改{{ appPlatform === 'mac' ? '运行时的 Dock' : '运行中的窗口' }}图标，安装包和固定快捷方式保持默认。
+          <div class="flex items-start gap-4 mb-3">
+            <span class="w-5 flex justify-center shrink-0 mt-0.5 opacity-80">
+              <AppIcon v-if="appUiMode === 'modern'" name="app-window" :size="18" />
+              <span v-else class="text-xl leading-none">▣</span>
+            </span>
+            <div class="min-w-0">
+              <div class="text-[14px] font-medium app-title">应用图标</div>
+              <div class="text-[12px] app-muted mt-0.5">
+                仅更改{{ appPlatform === 'mac' ? '运行时的 Dock' : '运行中的窗口' }}图标，安装包和固定快捷方式保持默认。
+              </div>
+            </div>
           </div>
-          <div class="grid grid-cols-2 gap-2">
-            <button v-for="choice in [false, true]" :key="String(choice)" type="button"
-              class="app-button p-3 flex items-center justify-center gap-2"
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              v-for="choice in [false, true]"
+              :key="String(choice)"
+              type="button"
+              class="app-button p-3 flex items-center justify-center gap-2.5 text-[13px] font-medium"
               :class="{ 'app-button-primary': classicIcon === choice }"
-              :aria-pressed="classicIcon === choice" :disabled="savingIcon" @click="changeIcon(choice)">
-              <img :src="choice ? './icon-classic.png' : './icon.png'" width="32" height="32" alt="" />
-              {{ choice ? '经典' : '蓝色书签（默认）' }}
+              :aria-pressed="classicIcon === choice"
+              :disabled="savingIcon"
+              @click="changeIcon(choice)"
+            >
+              <img :src="choice ? './icon-classic.png' : './icon.png'" width="28" height="28" class="rounded-lg shrink-0" alt="" />
+              <span class="truncate">{{ choice ? '经典' : '蓝色书签（默认）' }}</span>
             </button>
           </div>
         </div>
@@ -284,11 +298,11 @@ const handleUndoAppSync = async () => {
         <!-- Theme Mode -->
         <div class="p-4 app-row">
           <div class="flex items-start gap-4 mb-4">
-            <span class="mt-0.5 opacity-80">
+            <span class="w-5 flex justify-center shrink-0 mt-0.5 opacity-80">
               <AppIcon v-if="appUiMode === 'modern'" name="palette" :size="18" />
               <span v-else class="text-xl leading-none">◐</span>
             </span>
-            <div>
+            <div class="min-w-0">
               <div class="text-[14px] font-medium app-title">应用主题模式</div>
               <div class="text-[12px] app-muted mt-0.5">当前外观：{{ resolvedAppearanceLabel }}</div>
             </div>
@@ -312,12 +326,12 @@ const handleUndoAppSync = async () => {
 
         <!-- Dynamic Theme Master Toggle & OLED Pure Black -->
         <div class="p-4 app-row flex items-center justify-between gap-4">
-          <div class="flex items-start gap-4">
-            <span class="mt-0.5 opacity-80">
+          <div class="flex items-start gap-4 min-w-0">
+            <span class="w-5 flex justify-center shrink-0 mt-0.5 opacity-80">
               <AppIcon v-if="appUiMode === 'modern'" name="sparkles" :size="18" />
               <span v-else class="text-xl leading-none">✦</span>
             </span>
-            <div>
+            <div class="min-w-0">
               <div class="text-[14px] font-medium app-title">动态应用配色</div>
               <div class="text-[12px] app-muted mt-0.5">
                 基于种子色与 7 种算法生成高对比度自适应色板（与经典 4 套预设互斥）
@@ -337,12 +351,12 @@ const handleUndoAppSync = async () => {
         </div>
 
         <div class="p-4 app-row flex items-center justify-between gap-4">
-          <div class="flex items-start gap-4">
-            <span class="mt-0.5 opacity-80">
+          <div class="flex items-start gap-4 min-w-0">
+            <span class="w-5 flex justify-center shrink-0 mt-0.5 opacity-80">
               <AppIcon v-if="appUiMode === 'modern'" name="moon" :size="18" />
               <span v-else class="text-xl leading-none">●</span>
             </span>
-            <div>
+            <div class="min-w-0">
               <div class="text-[14px] font-medium app-title">深色 OLED 纯黑</div>
               <div class="text-[12px] app-muted mt-0.5">深色模式下使用纯黑背景与深邃层级表面</div>
             </div>
@@ -359,8 +373,9 @@ const handleUndoAppSync = async () => {
           </label>
         </div>
 
-        <!-- Classic Locked Style Pickers -->
-        <template v-if="!isDynamicThemeEnabled">
+        <!-- Classic Locked Style vs Dynamic Palette Engine (animated swap) -->
+        <Transition name="modern-section-swap" mode="out-in">
+          <div v-if="!isDynamicThemeEnabled" key="classic-styles" class="app-divide-y">
           <div class="p-4 app-row">
             <div class="text-[14px] font-medium app-title mb-3">浅色风格</div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -394,10 +409,10 @@ const handleUndoAppSync = async () => {
               </button>
             </div>
           </div>
-        </template>
+          </div>
 
-        <!-- Dynamic Palette Engine Controls -->
-        <template v-else>
+          <!-- Dynamic Palette Engine Controls -->
+          <div v-else key="dynamic-engine" class="app-divide-y">
           <!-- Live Palette Preview -->
           <div class="p-4 app-row">
             <div class="text-[13px] font-medium app-title mb-3">色板实时预览</div>
@@ -523,7 +538,7 @@ const handleUndoAppSync = async () => {
                   <button
                     type="button"
                     title="移除色块"
-                    class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-black/75 text-white text-[10px] leading-none flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                    class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-black/75 text-white text-[10px] leading-none flex items-center justify-center opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
                     @click.stop="removeCustomSwatch(rgb)"
                   >
                     ×
@@ -554,7 +569,8 @@ const handleUndoAppSync = async () => {
               {{ APP_COLOR_SCHEME_VARIANTS.find(v => v.value === appThemeConfig.schemeVariant)?.subtitle }}
             </p>
           </div>
-        </template>
+        </div>
+        </Transition>
 
         <!-- Glass Opacity -->
         <div class="p-4 app-row">
@@ -579,11 +595,11 @@ const handleUndoAppSync = async () => {
         <!-- Floating Glass Material (Modern UI) -->
         <div v-if="appUiMode === 'modern'" class="p-4 app-row">
           <div class="flex items-start justify-between gap-4 mb-3">
-            <div class="flex items-start gap-4">
-              <span class="mt-0.5 opacity-80">
+            <div class="flex items-start gap-4 min-w-0">
+              <span class="w-5 flex justify-center shrink-0 mt-0.5 opacity-80">
                 <AppIcon name="layers" :size="18" />
               </span>
-              <div>
+              <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-[14px] font-medium app-title">浮层玻璃质感</span>
                   <span
@@ -619,10 +635,10 @@ const handleUndoAppSync = async () => {
         <!-- Windows 11 Native Window Material (Modern UI + Win) -->
         <div v-if="appUiMode === 'modern' && appPlatform === 'win'" class="p-4 app-row">
           <div class="flex items-start gap-4 mb-3">
-            <span class="mt-0.5 opacity-80">
+            <span class="w-5 flex justify-center shrink-0 mt-0.5 opacity-80">
               <AppIcon name="monitor" :size="18" />
             </span>
-            <div>
+            <div class="min-w-0">
               <div class="text-[14px] font-medium app-title">窗口底层材质 (Windows 11)</div>
               <div class="text-[12px] app-muted mt-0.5">
                 切换主窗口 DWM 背景材质，即时生效
@@ -676,18 +692,22 @@ const handleUndoAppSync = async () => {
           </button>
         </div>
 
-        <div v-if="showImportBox" class="p-4 app-row space-y-2.5">
-          <div class="text-[12px] app-muted">粘贴桌面端、iOS 或 Android 导出的主题方案 JSON：</div>
-          <textarea
-            v-model="importJsonText"
-            rows="4"
-            placeholder='{"format":"pacilread_theme_preset","version":1,...}'
-            class="app-input w-full p-2.5 text-[12px] font-mono"
-          ></textarea>
-          <p v-if="importError" class="text-[12px] app-danger-text">{{ importError }}</p>
-          <div class="flex justify-end gap-2">
-            <button type="button" class="app-button px-3 py-1.5 text-[12px]" @click="showImportBox = false">取消</button>
-            <button type="button" class="app-button app-button-primary px-3 py-1.5 text-[12px]" @click="handleImportPreset">导入并应用</button>
+        <div class="modern-collapse" :class="{ 'is-open': showImportBox }" :aria-hidden="!showImportBox">
+          <div class="modern-collapse-inner">
+            <div class="p-4 app-row space-y-2.5 border-t border-[var(--app-border)]">
+              <div class="text-[12px] app-muted">粘贴桌面端、iOS 或 Android 导出的主题方案 JSON：</div>
+              <textarea
+                v-model="importJsonText"
+                rows="4"
+                placeholder='{"format":"pacilread_theme_preset","version":1,...}'
+                class="app-input w-full p-2.5 text-[12px] font-mono"
+              ></textarea>
+              <p v-if="importError" class="text-[12px] app-danger-text">{{ importError }}</p>
+              <div class="flex justify-end gap-2">
+                <button type="button" class="app-button px-3 py-1.5 text-[12px]" @click="showImportBox = false">取消</button>
+                <button type="button" class="app-button app-button-primary px-3 py-1.5 text-[12px]" @click="handleImportPreset">导入并应用</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -695,49 +715,51 @@ const handleUndoAppSync = async () => {
           尚未保存主题预设；保存后可一键切换或导出 JSON 与手机端共享。
         </div>
 
-        <div
-          v-for="preset in appThemePresets"
-          :key="preset.id"
-          class="p-3.5 px-4 app-row flex items-center justify-between gap-3"
-        >
-          <div class="flex items-center gap-3 min-w-0">
-            <span
-              class="w-5 h-5 rounded-full border border-[var(--app-border)] shrink-0"
-              :style="{ backgroundColor: formatColorHex(preset.config.primarySeedColor) }"
-            ></span>
-            <div class="min-w-0">
-              <div class="text-[13px] font-medium app-title truncate">{{ preset.name }}</div>
-              <div class="text-[11px] app-muted">
-                {{ preset.config.classicPaletteLocked ? '经典模式' : APP_COLOR_SCHEME_VARIANTS.find(v => v.value === preset.config.schemeVariant)?.label || '动态' }}
-                · {{ formatColorHex(preset.config.primarySeedColor) }}
+        <TransitionGroup v-else tag="div" name="settings-list" class="app-divide-y relative">
+          <div
+            v-for="preset in appThemePresets"
+            :key="preset.id"
+            class="p-3.5 px-4 app-row flex flex-wrap items-center justify-between gap-3"
+          >
+            <div class="flex items-center gap-3 min-w-0">
+              <span
+                class="w-5 h-5 rounded-full border border-[var(--app-border)] shrink-0"
+                :style="{ backgroundColor: formatColorHex(preset.config.primarySeedColor) }"
+              ></span>
+              <div class="min-w-0">
+                <div class="text-[13px] font-medium app-title truncate">{{ preset.name }}</div>
+                <div class="text-[11px] app-muted">
+                  {{ preset.config.classicPaletteLocked ? '经典模式' : APP_COLOR_SCHEME_VARIANTS.find(v => v.value === preset.config.schemeVariant)?.label || '动态' }}
+                  · {{ formatColorHex(preset.config.primarySeedColor) }}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              class="app-button px-2.5 py-1 text-[12px]"
-              @click="applyThemePreset(preset)"
-            >
-              应用
-            </button>
-            <button
-              type="button"
-              class="app-button px-2.5 py-1 text-[12px]"
-              @click="handleCopyPresetJson(preset)"
-            >
-              导出 JSON
-            </button>
-            <button
-              type="button"
-              class="app-button app-button-danger px-2.5 py-1 text-[12px]"
-              @click="deleteThemePreset(preset.id)"
-            >
-              删除
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                class="app-button px-2.5 py-1 text-[12px]"
+                @click="applyThemePreset(preset)"
+              >
+                应用
+              </button>
+              <button
+                type="button"
+                class="app-button px-2.5 py-1 text-[12px]"
+                @click="handleCopyPresetJson(preset)"
+              >
+                导出 JSON
+              </button>
+              <button
+                type="button"
+                class="app-button app-button-danger px-2.5 py-1 text-[12px]"
+                @click="deleteThemePreset(preset.id)"
+              >
+                删除
+              </button>
+            </div>
           </div>
-        </div>
+        </TransitionGroup>
       </div>
     </div>
 
@@ -768,20 +790,57 @@ const handleUndoAppSync = async () => {
           </div>
         </div>
 
-        <div v-if="canUndoReaderSync" class="p-3.5 px-4 app-row flex items-center justify-between gap-3">
-          <span class="text-[12.5px] app-muted">已将界面配色同步至阅读纸张</span>
-          <button type="button" class="app-button px-3 py-1 text-[12px]" @click="handleUndoReaderSync">
-            撤销阅读纸张同步
-          </button>
-        </div>
+        <Transition name="settings-list">
+          <div v-if="canUndoReaderSync" class="p-3.5 px-4 app-row flex flex-wrap items-center justify-between gap-3">
+            <span class="text-[12.5px] app-muted">已将界面配色同步至阅读纸张</span>
+            <button type="button" class="app-button px-3 py-1 text-[12px] shrink-0" @click="handleUndoReaderSync">
+              撤销阅读纸张同步
+            </button>
+          </div>
+        </Transition>
 
-        <div v-if="canUndoAppSync" class="p-3.5 px-4 app-row flex items-center justify-between gap-3">
-          <span class="text-[12.5px] app-muted">已从阅读纸张提取界面配色</span>
-          <button type="button" class="app-button px-3 py-1 text-[12px]" @click="handleUndoAppSync">
-            撤销界面配色提取
-          </button>
-        </div>
+        <Transition name="settings-list">
+          <div v-if="canUndoAppSync" class="p-3.5 px-4 app-row flex flex-wrap items-center justify-between gap-3">
+            <span class="text-[12.5px] app-muted">已从阅读纸张提取界面配色</span>
+            <button type="button" class="app-button px-3 py-1 text-[12px] shrink-0" @click="handleUndoAppSync">
+              撤销界面配色提取
+            </button>
+          </div>
+        </Transition>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.settings-list-enter-active {
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.settings-list-leave-active {
+  transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1), transform 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.settings-list-move {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.settings-list-enter-from,
+.settings-list-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-list-enter-active,
+  .settings-list-leave-active,
+  .settings-list-move {
+    transition-duration: 60ms;
+  }
+
+  .settings-list-enter-from,
+  .settings-list-leave-to {
+    transform: none;
+  }
+}
+</style>

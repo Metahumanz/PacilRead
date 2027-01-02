@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { formatDuration, type ReadingStatsOverview } from '../../composables/useReadingStats'
+import { useSettings } from '../../composables/useSettings'
+import AppIcon from '../common/AppIcon.vue'
 
 defineProps<{
   trackingEnabled: boolean
@@ -10,23 +12,28 @@ defineProps<{
   onToggleTracking: () => void
   onOpenStats: () => void
 }>()
+
+const { appUiMode } = useSettings()
 </script>
 
 <template>
   <div class="mb-8">
     <h3 class="app-section-label text-[14px] mb-3 px-1">阅读统计</h3>
     <div class="app-card app-card-hover app-divide-y">
-      <div class="flex items-center justify-between p-4 app-row">
-        <div class="flex items-center gap-4">
-          <span class="text-xl opacity-80">⏱️</span>
-          <div>
+      <div class="flex items-center justify-between gap-4 p-4 app-row">
+        <div class="flex items-start gap-4 min-w-0">
+          <span class="w-5 flex justify-center shrink-0 mt-0.5 opacity-80">
+            <AppIcon v-if="appUiMode === 'modern'" name="clock" :size="18" />
+            <span v-else class="text-xl leading-none">⏱️</span>
+          </span>
+          <div class="min-w-0">
             <div class="text-[14px] font-medium app-title">记录阅读时长</div>
             <div class="text-[12px] app-muted mt-0.5">
               进入阅读页后按活跃窗口累计时长，可同步到 WebDAV 供多设备汇总
             </div>
           </div>
         </div>
-        <label class="flex items-center cursor-pointer relative">
+        <label class="flex items-center cursor-pointer relative shrink-0">
           <input
             type="checkbox"
             :checked="trackingEnabled"
@@ -38,8 +45,8 @@ defineProps<{
       </div>
 
       <div class="p-4 app-row">
-        <div class="flex items-center justify-between gap-3 mb-4">
-          <div>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="min-w-0">
             <div class="text-[13px] font-medium app-title">统计概览</div>
             <div class="text-[11px] app-muted mt-1">
               {{ hidden ? '统计概览已隐藏，历史数据仍然保留。' : '展示今日、本周、自然月、本年的累计阅读时长。' }}
@@ -47,7 +54,7 @@ defineProps<{
           </div>
           <button
             @click="onOpenStats"
-            class="app-button px-4 py-2 text-[12px]"
+            class="app-button px-4 py-1.5 text-[12px] shrink-0 whitespace-nowrap"
           >
             查看详细统计
           </button>
@@ -59,7 +66,7 @@ defineProps<{
 
         <div
           v-else-if="!hidden"
-          class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          class="grid grid-cols-2 xl:grid-cols-4 gap-3"
         >
           <div class="app-card app-card-strong p-4">
             <div class="text-[11px] app-muted uppercase tracking-wider">今日</div>
