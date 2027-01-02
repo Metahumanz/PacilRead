@@ -1,245 +1,59 @@
-# 桌面端年度报告图片版导出实现说明
+# 桌面端阅读报告与图片导出实现说明
 
-本文说明桌面端如何在现有年度报告 HTML/JSON 导出基础上增加 PNG 图片版年度报告。目标是和移动端保持同一产品口径：支持「阅读杂志感」和「Wrapped 风格」两套模板，并在导出前选择浅色或深色。
+本文说明桌面端 PacilRead（`v1.5.3` 起）的阅读报告工坊、双画幅 PNG 导出、剪贴板复制、同风格 HTML 与 JSON 导出实现，覆盖年度报告、周期报告（日 / 周 / 月 / 年）以及单书报告。
 
-## 目标
+## 当前能力
 
-- 新增年度报告 PNG 导出，用于本地保存和社交分享。
-- 保留现有 HTML/JSON 导出能力，不改变阅读统计数据口径。
-- 图片尺寸固定为 `1080 x 1920`，便于手机相册、聊天软件和社交平台展示。
-- 支持四种组合：杂志浅色、杂志深色、Wrapped 浅色、Wrapped 深色。
-- 标签/系列只从已同步的书籍元数据读取，不新增标签/系列管理 UI。
+- **统一报告工坊**：`src/components/stats/ReportStudioModal.vue` 收口所有导出入口，提供自适应等比缩放实时预览、画幅/风格/深浅切换以及年度自定义 3 项摘要指标选择。
+- **双画幅输出**：
+  - 竖版（默认分享海报）：`portrait` → `1080 × 1920`（`9:16`），常读书目最多 4 本。
+  - 横版：`landscape` → `1920 × 1080`（`16:9`），常读书目最多 3 本。
+- **三套独立版式 × 浅深双色**（打开工坊默认浅色纸面 `light`，手动切换深色后在本次打开周期内保持）：
+  - `magazine`（**刊物特辑**）：瑞士细线网格零圆角开放排版；宣白 `#F7F5F0` / 砖红 `#B83B2A`（深色 `#131312` / `#D97757`），虚线参考平顶柱（仅峰值柱高亮），目录式书目与纯文字 ` / ` 索引。
+  - `paper`（**图书借阅卡**）：棉纸点纹双细线框，朱红竖排中文双字方印（`日记` / `周记` / `月志` / `年记`），实线台账表格（上行 2 格 + 下行 3 格），稿纸横线读后记要，细竖茎刻度图（峰值圆点），登记表书单。
+  - `wrapped`（**色块海报**）：无圆角双区实色分割（竖版上 `43%` / 下 `57%`，横版左 `44%` / 右 `56%`）；浅色深群青 `#1D3557` + 冷石纸白 `#EEECE6` + 砖橙 `#D95D39`，深色松烟黑 `#101215` + `#1A1E25` + `#DFA243`。
+- **4 种导出方式**：
+  1. 保存高清 PNG（`window.electronAPI.dialog.saveBinaryFile`）
+  2. 一键复制报告图片到剪贴板（`window.electronAPI.clipboard.writeImage`）
+  3. 导出同配色、带内联 SVG 峰值高亮柱状图的独立 HTML（`buildReadingPeriodReportHtml` / `buildAnnualReportHtml`）
+  4. 导出完整结构化 JSON
 
-## 现有基础
+## 核心源码结构
 
-- 年度报告数据结构在 `src/utils/readingInsights.ts`：
-  - `AnnualReadingReport`
-  - `buildAnnualReadingReport(rows, books, year)`
-  - `buildAnnualReportHtml(report)`
-- 年度报告导出入口在 `src/composables/useReadingStats.ts`：
-  - `createAnnualReadingReport(year?)`
-  - `exportAnnualReadingReport(format: 'html' | 'json')`
-- 统计页按钮入口在 `src/components/ReadingStatsView.vue`：
-  - 当前已有「导出 HTML」和「导出 JSON」按钮。
-- Electron 侧已有文本保存能力：
-  - `window.electronAPI.dialog.saveTextFile(...)`
-  - 类型声明在 `src/vite-env.d.ts`。
+| 文件 | 职责 |
+| :--- | :--- |
+| `src/utils/readingInsights.ts` | 历史周期范围计算（`buildReadingReportRange` / `shiftReadingAnchorDate` / `isAtLatestReadingPeriod`）、习惯洞察（`buildReadingHabitInsights`）、近 90 天热力图（`buildReadingCalendarRecentDays`）、年度自定义指标及同风格 HTML（含内联 SVG 柱图）生成 |
+| `src/composables/useReadingStats.ts` | 数据聚合、离屏挂载 `AnnualReportImageCard.vue` 并通过 `html-to-image` 渲染为 PNG Data URL、保存文件与剪贴板复制 |
+| `src/components/reports/AnnualReportImageCard.vue` | 纯渲染组件，通过 `data-report-image-root` 输出 `1080×1920` 或 `1920×1080` 三套独立版式 |
+| `src/components/stats/ReportStudioModal.vue` | 统一报告工坊弹窗与导出操作栏 |
+| `src/vite-env.d.ts` | `dialog.saveBinaryFile` 与 `clipboard.writeImage` IPC 类型声明 |
 
-## 推荐实现
+## 导出流程与文件命名
 
-新增图片导出函数：
+1. 统计页点击「生成报告」打开 `ReportStudioModal.vue`，默认 `aspect = 'portrait'`、`template = 'magazine'`、`theme = 'light'`。
+2. 渲染 PNG 时在屏幕外临时创建 `.report-export-stage` 容器（固定为 `1080×1920` 或 `1920×1080`），挂载 `AnnualReportImageCard.vue` 并等待 `document.fonts?.ready` 与双帧绘制。
+3. 使用 `html-to-image` 的 `toPng(node, { width, height, pixelRatio: 1, cacheBust: true })` 输出 Data URL。
+4. 完成后在 `finally` 中立即 `unmount()` 并移除临时 DOM。
+5. 默认文件名规范：
+   - 年度报告：`PacilRead-<year>[-书名]-年度报告-<template>-<theme>-<9x16|16x9>.png`
+   - 周期报告：`PacilRead[-书名]-<fileLabel>-<template>-<theme>-<9x16|16x9>.png`
 
-```ts
-export type AnnualReportImageTemplate = 'magazine' | 'wrapped'
-export type AnnualReportImageTheme = 'light' | 'dark'
+## 排版与文案约定
 
-export async function exportAnnualReadingReportImage(options: {
-  template: AnnualReportImageTemplate
-  theme: AnnualReportImageTheme
-  year?: number
-}): Promise<void>
+- 不使用发光光球、渐变大胶囊、英文眉标/英文印章（如 `MONTH`、`WEEK`、`TOP 4`）或机械统计文案。
+- 日期统一使用点分格式（如 `2026.12.04 — 2027.01.02`）。
+- 趋势图直接标注真实峰值日期与时长（如 `最高 01-02 · 4.2 小时`）。
+- 关键词/标签/系列去重后以 ` / ` 纯文字连接为索引行；标签与系列仅从已同步书籍元数据读取。
+- 书名、作者与索引行均做单行省略保护，竖版最多 4 本书、横版最多 3 本书，确保末行副标不贴底、不重叠页脚。
+- 无数据时阻止导出并给出明确提示。
+
+## 验证清单
+
+```powershell
+npm run typecheck
+npx vite build
 ```
 
-实现流程：
-
-1. 调用 `createAnnualReadingReport(options.year)` 获取 `AnnualReadingReport`。
-2. 将报告数据、模板、主题传给隐藏渲染组件。
-3. 使用 DOM/CSS 渲染一张固定尺寸卡片。
-4. 使用 `html-to-image` 转为 PNG。
-5. 调用 Electron IPC 保存二进制文件。
-
-建议新增依赖：
-
-```bash
-npm install html-to-image
-```
-
-建议新增组件：
-
-```text
-src/components/reports/AnnualReportImageCard.vue
-```
-
-该组件只负责图片内容渲染，不负责保存文件。推荐 props：
-
-```ts
-interface AnnualReportImageCardProps {
-  report: AnnualReadingReport
-  template: 'magazine' | 'wrapped'
-  theme: 'light' | 'dark'
-}
-```
-
-组件根节点固定尺寸：
-
-```css
-.annual-report-image {
-  width: 1080px;
-  height: 1920px;
-  overflow: hidden;
-}
-```
-
-渲染时将组件挂到屏幕外容器，例如：
-
-```css
-.report-export-stage {
-  position: fixed;
-  left: -99999px;
-  top: 0;
-  width: 1080px;
-  height: 1920px;
-  pointer-events: none;
-}
-```
-
-## Electron 保存 IPC
-
-现有 `saveTextFile` 不适合 PNG。建议新增二进制保存接口：
-
-```ts
-saveBinaryFile: (options: {
-  defaultPath: string
-  dataUrl: string
-  filters?: Array<{ name: string; extensions: string[] }>
-}) => Promise<{ success: boolean; canceled?: boolean; filePath?: string }>
-```
-
-主进程处理要点：
-
-- 使用 `dialog.showSaveDialog` 选择保存路径。
-- 从 `data:image/png;base64,...` 中取出 base64 内容。
-- 使用 `Buffer.from(base64, 'base64')` 写入文件。
-- 默认文件名：
-
-```text
-PacilRead-2026-年度报告-magazine-light.png
-PacilRead-2026-年度报告-wrapped-dark.png
-```
-
-同时更新 `src/vite-env.d.ts` 中的 `ElectronAPI.dialog` 类型声明。
-
-## 模板设计
-
-### 阅读杂志感
-
-适合 PacilRead 的默认模板，安静、精致、偏阅读手账/杂志页。
-
-内容结构：
-
-- 顶部：`PACILREAD · YEAR IN READING`、年份标题、年度总结句。
-- 中部：四个指标卡片，展示阅读时长、阅读字数、阅读天数、最长连续。
-- 下部：Top 书籍、常读作者、常读标签、常读系列。
-- 底部：12 个月月度趋势图和生成来源。
-
-浅色建议：
-
-- 背景：暖白、纸张色。
-- 文字：深灰、墨色。
-- 强调色：墨绿、赭色、低饱和蓝。
-
-深色建议：
-
-- 背景：深墨、深棕灰。
-- 文字：柔白、暖灰。
-- 强调色：青绿、柔金、低亮度蓝。
-
-### Wrapped 风格
-
-适合更强分享感的模板，使用大数字、强对比色块和节奏感布局。
-
-内容结构：
-
-- 顶部：`PACILREAD WRAPPED`。
-- 主视觉：年度阅读小时数或总字数大数字。
-- 中部：最长连续、完成书籍、阅读天数三个高对比指标。
-- 下部：年度 Top 书籍、作者/标签 chip、月度节奏条。
-- 底部：PacilRead Mobile/Desktop 品牌和年份。
-
-浅色建议：
-
-- 背景：明亮浅底。
-- 强调色：蓝紫、绿色、橙色。
-- 卡片：白底或浅色半透明。
-
-深色建议：
-
-- 背景：近黑、深紫黑。
-- 强调色：亮蓝紫、荧光绿、暖橙。
-- 卡片：深色高对比面板。
-
-## UI 流程
-
-在 `ReadingStatsView.vue` 顶部导出按钮区新增「导出图片」按钮，仅全局统计页显示，单书详情页不显示。
-
-点击后弹出导出选项：
-
-- 模板：
-  - 阅读杂志感
-  - Wrapped 风格
-- 主题：
-  - 浅色
-  - 深色
-
-默认选择：
-
-- 模板默认 `magazine`。
-- 主题默认跟随当前 App 明暗模式；如果无法可靠判断，则默认 `light`。
-
-确认后调用：
-
-```ts
-await exportAnnualReadingReportImage({
-  template: selectedTemplate,
-  theme: selectedTheme,
-})
-```
-
-无年度数据时：
-
-- 不进入保存流程。
-- 提示「今年还没有足够的阅读统计」。
-
-## 排版规则
-
-- 书名、作者、标签、系列必须设置最大行数和省略号。
-- 大数字区域不能被单位文字挤压。
-- 月度趋势在 12 个月均为 0 时显示最小占位条或空状态文案。
-- 中文字体使用系统字体栈即可，不额外打包字体。
-- 图片导出时不要依赖页面当前滚动位置。
-- 导出节点必须在截图完成后销毁，避免残留隐藏 DOM。
-
-## 测试清单
-
-- 运行逻辑测试：
-
-```bash
-npm run test:logic
-```
-
-- 运行构建或至少类型检查 + Vite 构建：
-
-```bash
-npm run build
-```
-
-- 手动验证：
-  - 杂志浅色 PNG 可保存并打开。
-  - 杂志深色 PNG 可保存并打开。
-  - Wrapped 浅色 PNG 可保存并打开。
-  - Wrapped 深色 PNG 可保存并打开。
-  - 无数据时不导出并提示。
-  - 少数据时布局不空洞。
-  - 多数据时月度趋势正常。
-  - 长书名、长作者、长标签、长系列不重叠、不越界。
-  - 文件名包含年份、模板和主题。
-
-## 与移动端保持一致
-
-移动端本轮采用 Android Canvas 原生绘制 PNG；桌面端推荐 DOM/CSS + `html-to-image`。两端实现方式不同，但应保持以下一致：
-
-- 数据口径一致：只使用 `AnnualReadingReport` 可表达的数据。
-- 模板语义一致：`magazine` 和 `wrapped`。
-- 主题语义一致：`light` 和 `dark`。
-- 标签/系列只读取，不提供编辑 UI。
-- 导出文件名包含年份、模板、主题。
+- 验证 `magazine` / `paper` / `wrapped` × `light` / `dark` × `9:16`（满 4 本书）/ `16:9`（满 3 本书）均完整渲染无裁切、无重叠。
+- 验证保存 PNG、复制图片、导出 HTML（含内联 `<svg>` 且保留原报告标题语义）及导出 JSON 均可正常完成。
+- 验证无数据、单书作用域及历史周期翻页场景下的文案与图表状态正确。
