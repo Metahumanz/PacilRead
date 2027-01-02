@@ -410,7 +410,7 @@ const handleUndoAppSync = async () => {
             >
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div
-                  class="rounded-lg px-3.5 py-2.5 flex-1 min-w-[200px]"
+                  class="rounded-lg px-3.5 py-2.5 flex-1 min-w-0"
                   :style="{
                     background: previewStyles.surface,
                     color: previewStyles.text,
@@ -657,7 +657,7 @@ const handleUndoAppSync = async () => {
             v-model="presetNameInput"
             type="text"
             placeholder="输入方案名称（如：青碧护眼）"
-            class="app-input flex-1 min-w-[180px] px-3 py-1.5 text-[13px]"
+            class="app-input flex-1 min-w-[min(180px,100%)] px-3 py-1.5 text-[13px]"
             @keydown.enter="handleSavePreset"
           />
           <button

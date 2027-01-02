@@ -30,13 +30,14 @@ const transitionDuration = computed(() => props.kind === 'small' ? { enter: 280,
       <section
         class="reader-overlay-card"
         :class="`is-${kind}`"
-        style="transform-origin: center bottom"
+        :style="{ transformOrigin: origin }"
         role="dialog"
         aria-modal="true"
         @click.stop
         @wheel.stop
         @contextmenu.stop
       >
+        <div v-if="kind === 'large'" class="reader-sheet-handle" aria-hidden="true"></div>
         <slot></slot>
       </section>
     </div>
@@ -82,15 +83,25 @@ const transitionDuration = computed(() => props.kind === 'small' ? { enter: 280,
 }
 
 .reader-overlay-card.is-small {
-  width: min(420px, calc(100vw - 32px));
+  width: min(420px, 100%);
   max-height: min(78vh, 640px);
 }
 
 .reader-overlay-card.is-large {
-  width: min(920px, max(50vw, 620px));
+  width: min(920px, max(50vw, 620px), calc(100vw - 48px));
   height: min(88vh, 820px);
   display: flex;
   flex-direction: column;
+}
+
+.reader-sheet-handle {
+  display: none;
+  width: 36px;
+  height: 4px;
+  margin: 10px auto 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--app-text-muted, #94a3b8) 42%, transparent);
+  flex-shrink: 0;
 }
 
 .reader-overlay-card :deep(.search-p),
@@ -129,7 +140,10 @@ const transitionDuration = computed(() => props.kind === 'small' ? { enter: 280,
 .reader-overlay-card.is-large :deep(.sty-p),
 .reader-overlay-card.is-large :deep(.reader-options-p),
 .reader-overlay-card.is-large :deep(.bookmark-p) {
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
 }
 
 .reader-overlay-card.is-small :deep(.sty-p) {
@@ -203,6 +217,12 @@ const transitionDuration = computed(() => props.kind === 'small' ? { enter: 280,
   transform: translate3d(0, 48px, 0) scale(0.97);
 }
 
+@media (max-width: 480px) {
+  .reader-overlay.is-small {
+    padding: 16px;
+  }
+}
+
 @media (orientation: portrait), (max-width: 760px) {
   .reader-overlay.is-large {
     align-items: flex-end;
@@ -211,12 +231,16 @@ const transitionDuration = computed(() => props.kind === 'small' ? { enter: 280,
 
   .reader-overlay-card.is-large {
     width: 100vw;
-    height: 100dvh;
-    max-height: none;
+    height: min(86dvh, 760px);
+    max-height: calc(100dvh - 44px);
     border-right: 0;
     border-bottom: 0;
     border-left: 0;
-    border-radius: 18px 18px 0 0;
+    border-radius: 22px 22px 0 0;
+  }
+
+  .reader-sheet-handle {
+    display: block;
   }
 
   .reader-large-pop-enter-from .reader-overlay-card,

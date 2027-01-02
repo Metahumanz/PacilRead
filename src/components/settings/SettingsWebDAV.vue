@@ -105,7 +105,7 @@ const formatTime = (value: number) => {
       <div class="p-4 app-row">
         <div class="flex items-start gap-4">
           <span class="text-xl opacity-80 mt-0.5">☁️</span>
-          <div class="flex-1">
+          <div class="flex-1 min-w-0">
             <div class="flex items-center justify-between mb-3">
               <div>
                 <div class="text-[14px] font-medium app-title">WebDAV 进度同步桥接</div>
@@ -132,8 +132,8 @@ const formatTime = (value: number) => {
                   <input type="text" v-model="webdavDesktopSettingsDir" @change="saveWebdav" placeholder="desktop-settings" class="app-input w-full px-3 py-1.5 text-[12px]" />
                 </div>
               </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div class="col-span-2">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
                   <label class="block text-[11px] app-muted mb-1">打开书架时预取云端进度数量</label>
                   <div class="flex items-center gap-2">
                     <input
@@ -176,14 +176,14 @@ const formatTime = (value: number) => {
                       <span class="text-[11px] font-bold app-muted uppercase tracking-wider">⚡ 增量同步 (推荐)</span>
                       <span v-if="webdavLastLiteSync" class="text-[10px] text-emerald-500/70 font-mono">{{ webdavLastLiteSync }}</span>
                     </div>
-                    <div class="flex items-center gap-2">
-                      <button @click="incrementalBackup" :disabled="webdavSyncing || !webdavUrl" class="app-button app-button-primary flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button @click="incrementalBackup" :disabled="webdavSyncing || !webdavUrl" class="app-button app-button-primary flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
                         <span>📤 同步基础数据</span>
                       </button>
-                      <button @click="incrementalRestore" :disabled="webdavSyncing || !webdavUrl" class="app-button flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50">
+                      <button @click="incrementalRestore" :disabled="webdavSyncing || !webdavUrl" class="app-button flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
                         <span>{{ syncDiffLoading ? '生成预览...' : '📥 恢复基础数据' }}</span>
                       </button>
-                      <button @click="openSyncDiffPreview" :disabled="webdavSyncing || syncDiffLoading || !webdavUrl" class="app-button px-3 py-2 text-[12px] active:scale-95 disabled:opacity-50">
+                      <button @click="openSyncDiffPreview" :disabled="webdavSyncing || syncDiffLoading || !webdavUrl" class="app-button px-3 py-2 text-[12px] active:scale-95 disabled:opacity-50 whitespace-nowrap">
                         差异预览
                       </button>
                     </div>
@@ -198,7 +198,7 @@ const formatTime = (value: number) => {
                       </div>
                       <button @click="closeSyncDiffPreview" :disabled="syncDiffApplying" class="app-icon-button w-8 h-8" title="关闭">✕</button>
                     </div>
-                    <div class="grid grid-cols-4 gap-2 text-center mb-3">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center mb-3">
                       <div class="app-chip px-2 py-1 text-[10px]">冲突 {{ syncDiffPreview.summary.conflict }}</div>
                       <div class="app-chip px-2 py-1 text-[10px]">远端 {{ syncDiffPreview.summary.remote }}</div>
                       <div class="app-chip px-2 py-1 text-[10px]">本地 {{ syncDiffPreview.summary.local }}</div>
@@ -210,7 +210,7 @@ const formatTime = (value: number) => {
                         :key="item.id"
                         class="rounded-[var(--app-radius-input)] border border-[var(--app-border)] p-3"
                       >
-                        <div class="flex items-start justify-between gap-3">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
                           <div class="min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
                               <span class="text-[12px] font-semibold app-title truncate">{{ item.title }}</span>
@@ -220,7 +220,7 @@ const formatTime = (value: number) => {
                             <div class="text-[10px] app-muted mt-1 truncate">{{ item.description }}</div>
                             <div class="text-[10px] app-muted mt-1">本地 {{ formatTime(item.localUpdatedAt) }} · 远端 {{ formatTime(item.remoteUpdatedAt) }}</div>
                           </div>
-                          <div class="flex shrink-0 gap-1">
+                          <div class="flex flex-wrap shrink-0 gap-1">
                             <button
                               v-for="choice in resolutionChoices"
                               :key="choice"
@@ -236,7 +236,7 @@ const formatTime = (value: number) => {
                           <div
                             v-for="field in item.fields.slice(0, 4)"
                             :key="field.field"
-                            class="grid grid-cols-[5rem_1fr_1fr] gap-2 text-[10px] app-muted"
+                            class="grid grid-cols-1 sm:grid-cols-[5rem_1fr_1fr] gap-1 sm:gap-2 text-[10px] app-muted"
                           >
                             <span>{{ field.field }}</span>
                             <span class="truncate">本地：{{ field.local }}</span>
@@ -263,11 +263,11 @@ const formatTime = (value: number) => {
                       <span class="text-[11px] font-bold app-muted uppercase tracking-wider">📦 全量备份 (镜像)</span>
                       <span v-if="webdavLastSync" class="text-[10px] text-amber-500/70 font-mono">{{ webdavLastSync }}</span>
                     </div>
-                    <div class="flex items-center gap-2">
-                      <button @click="fullBackup" :disabled="webdavSyncing || !webdavUrl" class="app-button app-button-positive flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button @click="fullBackup" :disabled="webdavSyncing || !webdavUrl" class="app-button app-button-positive flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
                         <span>📤 备份全量镜像</span>
                       </button>
-                      <button @click="fullRestore" :disabled="webdavSyncing || !webdavUrl" class="app-button flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50">
+                      <button @click="fullRestore" :disabled="webdavSyncing || !webdavUrl" class="app-button flex-1 px-3 py-2 text-[12px] active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
                         <span>📥 恢复全量镜像</span>
                       </button>
                     </div>

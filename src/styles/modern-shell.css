@@ -440,14 +440,14 @@
 
 /* Light UI + Light paper */
 :root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="false"] .menu-ov.is-modern .r-modern-surface {
-  background: rgba(255, 255, 255, 0.58);
-  border: 0.5px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.78);
+  border: 0.5px solid rgba(255, 255, 255, 0.76);
   box-shadow:
     0 0 0 0.5px rgba(15, 23, 42, 0.08),
-    0 12px 32px rgba(15, 23, 42, 0.11),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(28px) saturate(195%) brightness(1.04);
-  -webkit-backdrop-filter: blur(28px) saturate(195%) brightness(1.04);
+    0 12px 32px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(28px) saturate(190%) brightness(1.04);
+  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.04);
 }
 
 /* Light UI + Dark paper */
@@ -474,11 +474,11 @@
 
 /* Dark UI + Light paper */
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="false"] .menu-ov.is-modern .r-modern-surface {
-  background: color-mix(in srgb, var(--app-surface-raised) 78%, transparent);
+  background: color-mix(in srgb, var(--app-surface-raised) 86%, transparent);
   border: 0.5px solid rgba(255, 255, 255, 0.18);
   box-shadow:
     0 16px 40px rgba(15, 23, 42, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
   backdrop-filter: blur(28px) saturate(185%) brightness(1.04);
   -webkit-backdrop-filter: blur(28px) saturate(185%) brightness(1.04);
 }
@@ -502,19 +502,19 @@
 
 :root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="false"] .selection-action-menu,
 :root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="false"] .bookmark-toast {
-  background: rgba(255, 255, 255, 0.68);
-  border: 0.5px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.86);
+  border: 0.5px solid rgba(255, 255, 255, 0.78);
   box-shadow:
     0 0 0 0.5px rgba(15, 23, 42, 0.08),
     0 14px 36px rgba(15, 23, 42, 0.14),
     inset 0 1px 0 rgba(255, 255, 255, 0.90);
-  backdrop-filter: blur(26px) saturate(190%) brightness(1.03);
-  -webkit-backdrop-filter: blur(26px) saturate(190%) brightness(1.03);
+  backdrop-filter: blur(26px) saturate(185%) brightness(1.03);
+  -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.03);
 }
 
 :root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="true"] .selection-action-menu,
 :root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="true"] .bookmark-toast {
-  background: color-mix(in srgb, var(--app-surface-raised) 76%, transparent);
+  background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent);
   border: 0.5px solid rgba(255, 255, 255, 0.40);
   box-shadow:
     0 16px 40px rgba(0, 0, 0, 0.36),
@@ -525,18 +525,18 @@
 
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="true"] .selection-action-menu,
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="true"] .bookmark-toast {
-  background: color-mix(in srgb, var(--app-surface-raised) 66%, transparent);
+  background: color-mix(in srgb, var(--app-surface-raised) 86%, transparent);
   border: 0.5px solid rgba(255, 255, 255, 0.16);
   box-shadow:
     0 18px 44px rgba(0, 0, 0, 0.48),
     inset 0 1px 0 rgba(255, 255, 255, 0.20);
-  backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
-  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.05);
+  backdrop-filter: blur(28px) saturate(185%) brightness(1.05);
+  -webkit-backdrop-filter: blur(28px) saturate(185%) brightness(1.05);
 }
 
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="false"] .selection-action-menu,
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="false"] .bookmark-toast {
-  background: color-mix(in srgb, var(--app-surface-raised) 80%, transparent);
+  background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent);
   border: 0.5px solid rgba(255, 255, 255, 0.18);
   box-shadow:
     0 18px 44px rgba(15, 23, 42, 0.30),
@@ -561,39 +561,39 @@
 :root[data-ui-mode="modern"] .reader-overlay-card {
   color: var(--app-text);
   border-radius: 24px;
-  background: color-mix(in srgb, var(--app-surface-raised) 68%, transparent);
-  border: 0.5px solid rgba(255, 255, 255, 0.72);
+  background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent);
+  border: 0.5px solid rgba(255, 255, 255, 0.74);
   box-shadow:
     0 0 0 0.5px rgba(15, 23, 42, 0.08),
     0 24px 64px rgba(15, 23, 42, 0.18),
     inset 0 1px 0 rgba(255, 255, 255, 0.90);
-  backdrop-filter: blur(36px) saturate(190%) brightness(1.03);
-  -webkit-backdrop-filter: blur(36px) saturate(190%) brightness(1.03);
+  backdrop-filter: blur(36px) saturate(185%) brightness(1.03);
+  -webkit-backdrop-filter: blur(36px) saturate(185%) brightness(1.03);
 }
 
 :root[data-ui-mode="modern"] .reader-root.is-modern-reader[data-paper-dark="true"] .reader-overlay-card {
-  background: color-mix(in srgb, var(--app-surface-raised) 78%, transparent);
+  background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent);
   border: 0.5px solid rgba(255, 255, 255, 0.38);
   box-shadow:
     0 26px 68px rgba(0, 0, 0, 0.44),
     inset 0 1px 0 rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(36px) saturate(180%);
-  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  backdrop-filter: blur(36px) saturate(185%);
+  -webkit-backdrop-filter: blur(36px) saturate(185%);
 }
 
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-overlay-card,
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="true"] .reader-overlay-card {
-  background: color-mix(in srgb, var(--app-surface-raised) 68%, transparent);
+  background: color-mix(in srgb, var(--app-surface-raised) 86%, transparent);
   border: 0.5px solid rgba(255, 255, 255, 0.16);
   box-shadow:
     0 28px 72px rgba(0, 0, 0, 0.58),
     inset 0 1px 0 rgba(255, 255, 255, 0.20);
-  backdrop-filter: blur(38px) saturate(195%) brightness(1.06);
-  -webkit-backdrop-filter: blur(38px) saturate(195%) brightness(1.06);
+  backdrop-filter: blur(36px) saturate(185%) brightness(1.05);
+  -webkit-backdrop-filter: blur(36px) saturate(185%) brightness(1.05);
 }
 
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .reader-root.is-modern-reader[data-paper-dark="false"] .reader-overlay-card {
-  background: color-mix(in srgb, var(--app-surface-raised) 78%, transparent);
+  background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent);
   border: 0.5px solid rgba(255, 255, 255, 0.18);
   box-shadow:
     0 28px 72px rgba(15, 23, 42, 0.34),
@@ -651,16 +651,40 @@
   }
 }
 
+:root[data-ui-mode="modern"] .reader-overlay-card .ph {
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--app-border) 72%, transparent);
+  flex-shrink: 0;
+}
+
 :root[data-ui-mode="modern"] .reader-overlay-card .pt {
-  color: var(--app-text-secondary);
-  opacity: 0.88;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--app-text);
+  opacity: 1;
 }
 
 :root[data-ui-mode="modern"] .reader-overlay-card .px {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--app-surface-secondary) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app-border) 80%, transparent);
   color: var(--app-text-muted);
+  font-size: 14px;
+  line-height: 1;
+  transition: background var(--app-motion), color var(--app-motion), border-color var(--app-motion);
+  flex-shrink: 0;
 }
 
 :root[data-ui-mode="modern"] .reader-overlay-card .px:hover {
+  background: color-mix(in srgb, var(--app-text) 10%, transparent);
   color: var(--app-text);
 }
 
@@ -851,8 +875,45 @@
 
 :root[data-ui-mode="modern"] .reader-overlay-card .bookmark-delete {
   border-color: var(--app-border);
+  background: color-mix(in srgb, var(--app-danger) 10%, transparent);
+  color: var(--app-danger);
+  transition: background var(--app-motion), color var(--app-motion), border-color var(--app-motion);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .bookmark-delete:hover {
+  background: var(--app-danger);
+  border-color: var(--app-danger);
+  color: #ffffff;
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .control-button.resume,
+:root[data-ui-mode="modern"] .reader-overlay-card .control-button.pause {
+  background: color-mix(in srgb, var(--app-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--app-accent) 36%, transparent);
+  color: var(--app-accent);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .control-button.resume:hover,
+:root[data-ui-mode="modern"] .reader-overlay-card .control-button.pause:hover {
+  background: var(--app-accent);
+  color: var(--app-text-on-primary);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .control-button.stop {
+  background: color-mix(in srgb, var(--app-danger) 12%, transparent);
+  border-color: color-mix(in srgb, var(--app-danger) 32%, transparent);
+  color: var(--app-danger);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .control-button.stop:hover {
+  background: var(--app-danger);
+  color: #ffffff;
 }
 
 :root[data-ui-mode="modern"] .reader-overlay-card .timer-remaining {
   color: var(--app-accent);
+}
+
+:root[data-ui-mode="modern"] .reader-overlay-card .panel-section-title {
+  color: var(--app-text-muted);
 }

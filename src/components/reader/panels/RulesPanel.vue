@@ -121,7 +121,7 @@ watch(() => props.initialPatternKey, (value, oldValue) => {
 <style scoped>
 .rules-p { position:absolute; right:20px; top:60px; max-height: calc(100% - 180px); width:380px; background:rgba(15,23,42,0.95); backdrop-filter:blur(24px); border:1px solid rgba(255,255,255,0.1); border-radius:16px; padding:16px; z-index:60; box-shadow:0 20px 60px rgba(0,0,0,0.5); display:flex; flex-direction:column; overflow:hidden; touch-action: pan-y; }
 .rule-form { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; padding-bottom:14px; border-bottom:1px solid rgba(255,255,255,0.06); flex-shrink: 0; }
-.rule-input { background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); border-radius:10px; padding:8px 14px; font-size:13px; color:white; outline:none; transition:border-color .2s; }
+.rule-input { width:100%; min-width:0; box-sizing:border-box; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); border-radius:10px; padding:8px 14px; font-size:13px; color:white; outline:none; transition:border-color .2s; }
 .rule-input:focus { border-color:#3b82f6; }
 .rule-input::placeholder { color:rgba(255,255,255,0.3); }
 .rule-opts { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
@@ -136,7 +136,7 @@ watch(() => props.initialPatternKey, (value, oldValue) => {
 .rules-empty { text-align:center; padding:24px; font-size:12px; color:rgba(255,255,255,0.2); }
 .rule-item { background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06); border-radius:10px; padding:10px 12px; transition:all .15s; }
 .rule-item.inactive { opacity:0.4; }
-.rule-content { display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:13px; }
+.rule-content { display:flex; align-items:center; flex-wrap:wrap; min-width:0; gap:8px; margin-bottom:6px; font-size:13px; }
 .rule-pattern { color:#f59e0b; font-weight:600; word-break:break-all; }
 .rule-arrow { color:rgba(255,255,255,0.2); font-size:12px; flex-shrink:0; }
 .rule-repl { color:#34d399; font-weight:600; word-break:break-all; }

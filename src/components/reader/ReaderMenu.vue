@@ -50,13 +50,29 @@ const emit = defineEmits<{
 
 const menuOvRef = ref<HTMLElement | null>(null)
 const overflowButtonRef = ref<HTMLElement | null>(null)
-const isWideToolbar = ref(true)
+const toolbarWidth = ref(1024)
 const showOverflowMenu = ref(false)
 let toolbarObserver: ResizeObserver | null = null
 
+const isWideToolbar = computed(() => toolbarWidth.value >= 960)
+const isCompactToolbar = computed(() => toolbarWidth.value < 560)
+const isUltraCompactToolbar = computed(() => toolbarWidth.value < 420)
+
+const sliderProgressPercent = computed(() => (
+  props.sliderMax > 0
+    ? Math.min(100, Math.max(0, (props.sliderValue / props.sliderMax) * 100))
+    : 100
+))
+
+const bookProgressPercent = computed(() => (
+  props.chapters.length > 0
+    ? (((props.currentChapterIndex + 1) / props.chapters.length) * 100).toFixed(1)
+    : '0.0'
+))
+
 const updateToolbarWidth = (width: number) => {
   if (width > 0) {
-    isWideToolbar.value = width >= 960
+    toolbarWidth.value = width
     if (isWideToolbar.value && showOverflowMenu.value) {
       showOverflowMenu.value = false
     }
@@ -66,7 +82,7 @@ const updateToolbarWidth = (width: number) => {
 onMounted(() => {
   const el = menuOvRef.value
   if (!el) return
-  updateToolbarWidth(el.clientWidth)
+  updateToolbarWidth(el.clientWidth || window.innerWidth)
   if (typeof ResizeObserver !== 'undefined') {
     toolbarObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -96,63 +112,107 @@ const openPanelFromAnchor = (panel: string, anchorEl: HTMLElement | null) => {
     : undefined)
 }
 
-const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
-  {
-    key: 'rules',
-    label: '内容替换',
-    icon: 'replace',
-    active: props.showRules,
-    onSelect: () => openPanelFromAnchor('rules', overflowButtonRef.value),
-  },
-  {
-    key: 'always-on-top',
-    label: '窗口置顶',
-    icon: 'pin',
-    active: props.isAlwaysOnTop,
-    onSelect: () => emit('toggle-always-on-top'),
-  },
-  {
-    key: 'fullscreen',
-    label: props.isImmersive ? '退出全屏' : '进入全屏',
-    icon: props.isImmersive ? 'minimize' : 'maximize',
-    active: props.isImmersive,
-    onSelect: () => emit('toggle-immersive'),
-  },
-])
+const hasOverflowActiveChild = computed(() => (
+  isCompactToolbar.value
+    ? (
+        props.showBookmarks
+        || props.showTts
+        || props.ttsActive
+        || props.showAutoPage
+        || props.autoPageActive
+        || props.showRules
+        || props.isAlwaysOnTop
+        || props.isImmersive
+      )
+    : (props.showRules || props.isAlwaysOnTop || props.isImmersive)
+))
+
+const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => {
+  const secondaryReadingItems: AnchoredMenuItem[] = isCompactToolbar.value
+    ? [
+        {
+          key: 'bookmarks',
+          label: '书签列表',
+          icon: 'bookmarks',
+          active: props.showBookmarks,
+          onSelect: () => openPanelFromAnchor('bookmarks', overflowButtonRef.value),
+        },
+        {
+          key: 'tts',
+          label: '语音听书',
+          icon: 'headphones',
+          active: props.showTts || props.ttsActive,
+          onSelect: () => openPanelFromAnchor('tts', overflowButtonRef.value),
+        },
+        {
+          key: 'autopage',
+          label: '自动翻页',
+          icon: 'clock',
+          active: props.showAutoPage || props.autoPageActive,
+          onSelect: () => openPanelFromAnchor('autopage', overflowButtonRef.value),
+        },
+      ]
+    : []
+
+  return [
+    ...secondaryReadingItems,
+    {
+      key: 'rules',
+      label: '内容替换',
+      icon: 'replace',
+      active: props.showRules,
+      dividerBefore: secondaryReadingItems.length > 0,
+      onSelect: () => openPanelFromAnchor('rules', overflowButtonRef.value),
+    },
+    {
+      key: 'always-on-top',
+      label: '窗口置顶',
+      icon: 'pin',
+      active: props.isAlwaysOnTop,
+      onSelect: () => emit('toggle-always-on-top'),
+    },
+    {
+      key: 'fullscreen',
+      label: props.isImmersive ? '退出全屏' : '进入全屏',
+      icon: props.isImmersive ? 'minimize' : 'maximize',
+      active: props.isImmersive,
+      onSelect: () => emit('toggle-immersive'),
+    },
+  ]
+})
 </script>
 
 <template>
   <div ref="menuOvRef" class="menu-ov" :class="{ 'is-modern': isModern, 'is-immersive': isImmersive }">
     <!-- MODERN TOP BAR (Option A · All-Icon Grouped Pills) -->
     <template v-if="isModern">
-      <div class="m-top r-modern-top r-modern-surface" @click.stop>
-        <div class="flex items-center gap-2.5 min-w-0 flex-1">
-          <button
-            type="button"
-            class="r-ctrl-btn r-back-btn shrink-0"
-            title="返回书架"
-            aria-label="返回书架"
-            @click="$emit('back')"
-          >
-            <AppIcon name="arrow-left" :size="15" />
-            <span>书架</span>
-          </button>
+      <div class="m-top r-modern-top r-modern-surface" :class="{ 'is-compact': isCompactToolbar }" @click.stop>
+        <button
+          type="button"
+          class="r-ctrl-btn r-back-btn shrink-0"
+          :class="{ 'is-icon-only': isUltraCompactToolbar }"
+          title="返回书架"
+          aria-label="返回书架"
+          @click="$emit('back')"
+        >
+          <AppIcon name="arrow-left" :size="15" />
+          <span v-if="!isUltraCompactToolbar">书架</span>
+        </button>
 
-          <button
-            v-if="canOpenStats"
-            type="button"
-            class="m-title is-link flex-1 min-w-0"
-            title="查看这本书的阅读统计"
-            @click="$emit('open-book-stats')"
-          >
-            {{ book?.title }}
-          </button>
-          <div v-else class="m-title flex-1 min-w-0">{{ book?.title }}</div>
-        </div>
+        <button
+          v-if="canOpenStats"
+          type="button"
+          class="m-title is-link flex-1 min-w-0"
+          title="查看这本书的阅读统计"
+          @click="$emit('open-book-stats')"
+        >
+          {{ book?.title }}
+        </button>
+        <div v-else class="m-title flex-1 min-w-0">{{ book?.title }}</div>
 
-        <div class="r-toolbar-groups shrink-0">
-          <!-- Group 1: Search, Bookmark Add, Bookmark List -->
-          <div class="r-pill-group" role="group" aria-label="检索与书签">
+        <div class="r-toolbar-groups shrink-0" :class="{ 'is-compact': isCompactToolbar }">
+          <!-- Compact primary group (< 560px) -->
+          <div v-if="isCompactToolbar" class="r-pill-group" role="group" aria-label="常用工具">
             <button
               type="button"
               class="r-icon-btn"
@@ -175,20 +235,6 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
             <button
               type="button"
               class="r-icon-btn"
-              :class="{ active: showBookmarks }"
-              title="书签列表"
-              aria-label="书签列表"
-              @click="openPanel('bookmarks', $event)"
-            >
-              <AppIcon name="bookmarks" :size="16" />
-            </button>
-          </div>
-
-          <!-- Group 2: Styling, TTS, Auto-page -->
-          <div class="r-pill-group" role="group" aria-label="阅读体验">
-            <button
-              type="button"
-              class="r-icon-btn"
               :class="{ active: showStyling }"
               title="排版样式"
               aria-label="排版样式"
@@ -196,27 +242,76 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
             >
               <AppIcon name="type" :size="16" />
             </button>
-            <button
-              type="button"
-              class="r-icon-btn"
-              :class="{ active: showTts || ttsActive }"
-              title="语音听书"
-              aria-label="语音听书"
-              @click="openPanel('tts', $event)"
-            >
-              <AppIcon name="headphones" :size="16" />
-            </button>
-            <button
-              type="button"
-              class="r-icon-btn"
-              :class="{ active: showAutoPage || autoPageActive }"
-              title="自动翻页"
-              aria-label="自动翻页"
-              @click="openPanel('autopage', $event)"
-            >
-              <AppIcon name="clock" :size="16" />
-            </button>
           </div>
+
+          <template v-else>
+            <!-- Group 1: Search, Bookmark Add, Bookmark List -->
+            <div class="r-pill-group" role="group" aria-label="检索与书签">
+              <button
+                type="button"
+                class="r-icon-btn"
+                :class="{ active: showSearch }"
+                title="搜索正文"
+                aria-label="搜索正文"
+                @click="openPanel('search', $event)"
+              >
+                <AppIcon name="search" :size="16" />
+              </button>
+              <button
+                type="button"
+                class="r-icon-btn"
+                title="添加书签"
+                aria-label="添加书签"
+                @click="$emit('create-bookmark')"
+              >
+                <AppIcon name="bookmark-plus" :size="16" />
+              </button>
+              <button
+                type="button"
+                class="r-icon-btn"
+                :class="{ active: showBookmarks }"
+                title="书签列表"
+                aria-label="书签列表"
+                @click="openPanel('bookmarks', $event)"
+              >
+                <AppIcon name="bookmarks" :size="16" />
+              </button>
+            </div>
+
+            <!-- Group 2: Styling, TTS, Auto-page -->
+            <div class="r-pill-group" role="group" aria-label="阅读体验">
+              <button
+                type="button"
+                class="r-icon-btn"
+                :class="{ active: showStyling }"
+                title="排版样式"
+                aria-label="排版样式"
+                @click="openPanel('styling', $event)"
+              >
+                <AppIcon name="type" :size="16" />
+              </button>
+              <button
+                type="button"
+                class="r-icon-btn"
+                :class="{ active: showTts || ttsActive }"
+                title="语音听书"
+                aria-label="语音听书"
+                @click="openPanel('tts', $event)"
+              >
+                <AppIcon name="headphones" :size="16" />
+              </button>
+              <button
+                type="button"
+                class="r-icon-btn"
+                :class="{ active: showAutoPage || autoPageActive }"
+                title="自动翻页"
+                aria-label="自动翻页"
+                @click="openPanel('autopage', $event)"
+              >
+                <AppIcon name="clock" :size="16" />
+              </button>
+            </div>
+          </template>
 
           <!-- Group 3 (Wide): Rules, Always On Top, Fullscreen -->
           <div v-if="isWideToolbar" class="r-pill-group" role="group" aria-label="规则与窗口控制">
@@ -261,7 +356,7 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
               class="r-icon-btn"
               :class="{
                 active: showOverflowMenu,
-                'has-active-child': !showOverflowMenu && (showRules || isAlwaysOnTop || isImmersive),
+                'has-active-child': !showOverflowMenu && hasOverflowActiveChild,
               }"
               title="更多操作"
               aria-label="更多操作"
@@ -282,11 +377,11 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
         @close="showOverflowMenu = false"
       />
 
-      <div class="m-bottom-stack" @click.stop>
+      <div class="m-bottom-stack" :class="{ 'is-compact': isCompactToolbar }" @click.stop>
         <div class="m-bottom-dock r-modern-surface">
           <!-- Tier 1: Contents, Chapter/Page Info, Reader Options -->
-          <div class="m-bottom-row m-info-row">
-            <div class="flex items-center justify-start shrink-0">
+          <div class="m-bottom-row m-info-row" :class="{ 'is-compact': isCompactToolbar }">
+            <div class="m-info-action flex items-center justify-start shrink-0">
               <button
                 type="button"
                 class="r-ctrl-btn"
@@ -298,18 +393,27 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
               </button>
             </div>
 
-            <div class="flex flex-1 flex-col items-center justify-center text-center min-w-0 gap-0.5">
-              <span class="truncate max-w-[360px] text-[13px] font-semibold text-[var(--app-text)]">
+            <button
+              type="button"
+              class="m-chapter-meta m-chapter-trigger flex flex-1 flex-col items-center justify-center text-center min-w-0 gap-0.5"
+              title="打开目录"
+              @click="openPanel('toc', $event)"
+            >
+              <span class="block w-full truncate max-w-[min(360px,100%)] text-[13px] font-semibold text-[var(--app-text)]">
                 {{ currentChapterTitle || book?.title }}
               </span>
-              <div class="flex items-center justify-center gap-2 text-[11.5px] font-medium tabular-nums text-[var(--app-text-muted)]">
-                <span>第 {{ currentChapterIndex + 1 }}/{{ chapters.length }} 章</span>
+              <div class="flex max-w-full flex-nowrap items-center justify-center gap-1.5 text-[11.5px] font-medium tabular-nums text-[var(--app-text-muted)]">
+                <span class="whitespace-nowrap">第 {{ currentChapterIndex + 1 }}/{{ chapters.length }} 章</span>
                 <span>·</span>
-                <span>第 {{ currentPage + 1 }}/{{ totalPages }} 页</span>
+                <span class="whitespace-nowrap">第 {{ currentPage + 1 }}/{{ totalPages }} 页</span>
+                <template v-if="chapters.length > 0">
+                  <span>·</span>
+                  <span class="whitespace-nowrap">{{ bookProgressPercent }}%</span>
+                </template>
               </div>
-            </div>
+            </button>
 
-            <div class="flex items-center justify-end shrink-0">
+            <div class="m-info-action flex items-center justify-end shrink-0">
               <button
                 type="button"
                 class="r-ctrl-btn"
@@ -323,15 +427,18 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
           </div>
 
           <!-- Tier 2: Chapter Navigation & Progress Slider -->
-          <div class="m-bottom-row m-bot-row">
+          <div class="m-bottom-row m-bot-row" :class="{ 'is-compact': isCompactToolbar }">
             <button
               type="button"
               class="r-ctrl-btn shrink-0"
+              :class="{ 'is-icon-only': isUltraCompactToolbar }"
+              title="上一章"
+              aria-label="上一章"
               :disabled="currentChapterIndex === 0"
               @click="$emit('go-to-chapter', currentChapterIndex - 1)"
             >
               <AppIcon name="skip-back" :size="14" />
-              <span>上一章</span>
+              <span v-if="!isUltraCompactToolbar">上一章</span>
             </button>
             <div class="m-prog">
               <input
@@ -339,6 +446,8 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
                 min="0"
                 :max="sliderMax"
                 :value="sliderValue"
+                :disabled="sliderMax <= 0"
+                :style="{ '--slider-progress': `${sliderProgressPercent}%` }"
                 class="m-slider"
                 @input="(e: any) => $emit('slider-input', parseInt(e.target.value))"
               >
@@ -346,10 +455,13 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
             <button
               type="button"
               class="r-ctrl-btn shrink-0"
+              :class="{ 'is-icon-only': isUltraCompactToolbar }"
+              title="下一章"
+              aria-label="下一章"
               :disabled="currentChapterIndex >= chapters.length - 1"
               @click="$emit('go-to-chapter', currentChapterIndex + 1)"
             >
-              <span>下一章</span>
+              <span v-if="!isUltraCompactToolbar">下一章</span>
               <AppIcon name="skip-forward" :size="14" />
             </button>
           </div>
@@ -418,10 +530,10 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
             </button>
           </div>
 
-          <div class="flex flex-1 items-center justify-around text-center">
-            <span>第 {{ currentChapterIndex + 1 }}/{{ chapters.length }} 章</span>
-            <span class="truncate max-w-[180px]">「{{ currentChapterTitle }}」</span>
-            <span>第 {{ currentPage + 1 }}/{{ totalPages }} 页</span>
+          <div class="flex flex-1 min-w-0 flex-wrap items-center justify-around gap-x-2 gap-y-0.5 text-center">
+            <span class="whitespace-nowrap">第 {{ currentChapterIndex + 1 }}/{{ chapters.length }} 章</span>
+            <span class="truncate max-w-full">「{{ currentChapterTitle }}」</span>
+            <span class="whitespace-nowrap">第 {{ currentPage + 1 }}/{{ totalPages }} 页</span>
           </div>
 
           <div class="flex items-center justify-end">
@@ -493,12 +605,23 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
 }
 
 .menu-ov.is-modern .m-top.r-modern-top {
-  margin: 16px 20px 0;
+  width: calc(100% - 40px);
+  max-width: 1120px;
+  margin: 16px auto 0;
   padding: 8px 14px;
   min-height: 52px;
   flex-wrap: nowrap;
   gap: 12px;
   color: var(--app-text);
+  box-sizing: border-box;
+}
+
+.menu-ov.is-modern .m-top.r-modern-top.is-compact {
+  width: calc(100% - 24px);
+  margin: 12px auto 0;
+  padding: 6px 10px;
+  min-height: 46px;
+  gap: 8px;
 }
 
 .menu-ov.is-modern .m-title {
@@ -519,6 +642,10 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
   gap: 8px;
 }
 
+.menu-ov.is-modern .r-toolbar-groups.is-compact {
+  gap: 6px;
+}
+
 .menu-ov.is-modern .r-pill-group {
   height: 36px;
   padding: 2px;
@@ -532,7 +659,7 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
 }
 
 .menu-ov.is-modern .r-pill-group-overflow {
-  padding: 2px 3px;
+  padding: 2px;
 }
 
 .menu-ov.is-modern .r-icon-btn {
@@ -611,6 +738,11 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
   box-shadow: 0 4px 14px color-mix(in srgb, var(--app-accent) 28%, transparent);
 }
 
+.menu-ov.is-modern .r-ctrl-btn.is-icon-only {
+  width: 32px;
+  padding: 0;
+}
+
 .menu-ov.is-modern .r-back-btn {
   height: 36px;
   min-height: 36px;
@@ -618,7 +750,35 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
   border-radius: 999px;
 }
 
+.menu-ov.is-modern .r-back-btn.is-icon-only {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+
+.menu-ov.is-modern .m-chapter-trigger {
+  background: transparent;
+  border: 0;
+  padding: 4px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  color: inherit;
+  transition: background var(--app-motion);
+}
+
+.menu-ov.is-modern .m-chapter-trigger:hover {
+  background: color-mix(in srgb, var(--app-text) 6%, transparent);
+}
+
+.menu-ov.is-modern .m-bottom-stack.is-compact {
+  padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+}
+
 .menu-ov.is-modern .m-bottom-dock {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -637,17 +797,78 @@ const narrowOverflowItems = computed<AnchoredMenuItem[]>(() => [
   font-weight: 600;
 }
 
+.menu-ov.is-modern .m-info-row.is-compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px 9px;
+}
+
+.menu-ov.is-modern .m-info-row.is-compact .m-chapter-meta {
+  grid-column: 1 / -1;
+  order: -1;
+}
+
+.menu-ov.is-modern .m-info-row.is-compact .m-info-action .r-ctrl-btn {
+  width: 100%;
+}
+
 .menu-ov.is-modern .m-bot-row {
   padding: 9px 16px 11px;
   border-top: 1px solid color-mix(in srgb, var(--app-border) 48%, transparent);
 }
 
+.menu-ov.is-modern .m-bot-row.is-compact {
+  padding: 8px 12px 10px;
+  gap: 10px;
+}
+
+.menu-ov.is-modern .m-prog {
+  min-width: 0;
+}
+
 .menu-ov.is-modern .m-slider {
-  background: color-mix(in srgb, var(--app-text) 14%, transparent);
+  height: 6px;
+  background: linear-gradient(
+    to right,
+    var(--app-accent) 0%,
+    var(--app-accent) var(--slider-progress, 0%),
+    color-mix(in srgb, var(--app-text) 16%, transparent) var(--slider-progress, 0%),
+    color-mix(in srgb, var(--app-text) 16%, transparent) 100%
+  );
+  border-radius: 999px;
+}
+
+.menu-ov.is-modern .m-slider:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .menu-ov.is-modern .m-slider::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
   background: var(--app-surface-raised);
-  border: 3px solid var(--app-accent);
+  border: 2.5px solid var(--app-accent);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.24);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.menu-ov.is-modern .m-slider:not(:disabled):hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--app-accent) 42%, transparent);
+}
+
+.menu-ov.is-modern .m-slider:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.16);
+}
+
+@media (max-width: 440px) {
+  .m-bottom-stack {
+    padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .m-prog {
+    min-width: 60px;
+  }
 }
 </style>

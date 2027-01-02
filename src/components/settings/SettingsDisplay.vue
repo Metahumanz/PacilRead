@@ -72,7 +72,7 @@ const setAutoRule = async (target: 'portrait' | 'landscape', mode: 'sidebar' | '
               <div class="app-card app-card-strong p-3">
                 <div class="text-[12px] font-medium app-title mb-2">自动规则</div>
                 <div class="space-y-2">
-                  <div class="flex items-center justify-between gap-3">
+                  <div class="flex flex-wrap items-center justify-between gap-3">
                     <span class="text-[12px] app-muted">窄窗口</span>
                     <div class="flex gap-2">
                       <button
@@ -91,7 +91,7 @@ const setAutoRule = async (target: 'portrait' | 'landscape', mode: 'sidebar' | '
                       </button>
                     </div>
                   </div>
-                  <div class="flex items-center justify-between gap-3">
+                  <div class="flex flex-wrap items-center justify-between gap-3">
                     <span class="text-[12px] app-muted">宽窗口</span>
                     <div class="flex gap-2">
                       <button
@@ -146,7 +146,7 @@ const setAutoRule = async (target: 'portrait' | 'landscape', mode: 'sidebar' | '
             <AppIcon v-if="appUiMode === 'modern'" name="monitor" :size="18" />
             <span v-else class="text-xl leading-none">🪟</span>
           </span>
-          <div class="flex-1">
+          <div class="flex-1 min-w-0">
             <div class="text-[14px] font-medium app-title">默认窗口比例</div>
             <div class="text-[12px] app-muted mt-0.5 mb-3">快速调整主阅读窗口的大小特征预设</div>
             <div class="flex flex-wrap gap-2">
