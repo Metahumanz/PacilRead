@@ -14,6 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'update-book', data: { title: string; author: string }): void
+  (e: 'open-guide'): void
 }>()
 
 const settings = useSettings()
@@ -106,8 +107,10 @@ const saveAutoNight = () => {
 
 <template>
   <div class="reader-options-p" @click.stop @wheel.stop>
-    <div class="ph"><span class="pt">阅读选项</span><button @click="closePanel" class="px">✕</button></div>
+    <div class="ph"><span class="pt">阅读选项</span><button type="button" @click="closePanel" class="px" aria-label="关闭">✕</button></div>
 
+    <div class="panel-scroll-body">
+    <div class="panel-section-title">书籍信息</div>
     <!-- Book info editing -->
     <div class="book-info-section">
       <div class="info-row">
@@ -124,6 +127,7 @@ const saveAutoNight = () => {
     </div>
 
     <div class="sp-divider"></div>
+    <div class="panel-section-title">阅读与翻页</div>
     
     <div class="sr">
       <label>进度调节</label>
@@ -227,14 +231,22 @@ const saveAutoNight = () => {
         </select>
       </div>
     </div>
+
+    <div class="sp-divider"></div>
+    <button type="button" class="guide-reopen-btn" @click="emit('open-guide')">
+      查看阅读操作指南
+    </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.reader-options-p { position:absolute; right:20px; bottom:80px; width:300px; max-height: calc(100vh - 200px); overflow-y: auto; background:rgba(15,23,42,0.95); backdrop-filter:blur(24px); border:1px solid rgba(255,255,255,0.15); border-radius:16px; padding:20px; z-index:60; box-shadow:0 20px 60px rgba(0,0,0,0.5); display:flex; flex-direction:column; }
-.reader-options-p::-webkit-scrollbar { width: 4px; }
-.reader-options-p::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
-.ph { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; }
+.reader-options-p { position:absolute; right:20px; bottom:80px; width:300px; max-height: calc(100vh - 200px); overflow: hidden; background:rgba(15,23,42,0.95); backdrop-filter:blur(24px); border:1px solid rgba(255,255,255,0.15); border-radius:16px; padding:20px; z-index:60; box-shadow:0 20px 60px rgba(0,0,0,0.5); display:flex; flex-direction:column; }
+.panel-scroll-body { flex:1; min-height:0; overflow-y:auto; padding-right:2px; -webkit-overflow-scrolling: touch; }
+.panel-scroll-body::-webkit-scrollbar { width: 4px; }
+.panel-scroll-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
+.panel-section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: rgba(255,255,255,0.45); margin: 0 0 10px; }
+.ph { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-shrink:0; }
 .pt { font-size:13px; font-weight:800; text-transform:uppercase; letter-spacing:0.15em; opacity:0.5; }
 .px { background:none; border:none; color:rgba(255,255,255,0.4); cursor:pointer; font-size:16px; }
 .px:hover { color:white; }
@@ -254,7 +266,7 @@ const saveAutoNight = () => {
 .book-info-section { display: flex; flex-direction: column; gap: 10px; }
 .info-row { display: flex; align-items: center; gap: 10px; }
 .info-row label { font-size: 12px; font-weight: 600; opacity: 0.6; min-width: 32px; flex-shrink: 0; }
-.info-input { flex: 1; height: 32px; font-size: 13px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: white; padding: 0 10px; outline: none; transition: border-color 0.2s; }
+.info-input { flex: 1; min-width: 0; height: 32px; font-size: 13px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: white; padding: 0 10px; outline: none; transition: border-color 0.2s; }
 .info-input:focus { border-color: #3b82f6; }
 .info-input::placeholder { color: rgba(255,255,255,0.25); }
 .book-info-status { margin:0; text-align:right; font-size:10px; color:rgba(255,255,255,.4); }
@@ -262,7 +274,11 @@ const saveAutoNight = () => {
 
 .hud-section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; opacity: 0.4; margin-bottom: 10px; }
 .hud-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.hud-item { display: flex; flex-direction: column; gap: 4px; }
+.hud-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .hud-item label { font-size: 11px; opacity: 0.6; padding-left: 4px; }
 .hud-item .ss { width: 100%; height: 32px; font-size: 12px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:white; padding:0 8px; outline:none; }
+.guide-reopen-btn { width: 100%; height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: white; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+.guide-reopen-btn:hover { background: rgba(59,130,246,0.18); border-color: rgba(96,165,250,0.45); }
+:global(:root[data-ui-mode="modern"]) .guide-reopen-btn { background: var(--app-surface-secondary); border-color: var(--app-border); color: var(--app-text); }
+:global(:root[data-ui-mode="modern"]) .guide-reopen-btn:hover { background: color-mix(in srgb, var(--app-accent) 12%, var(--app-surface-secondary)); border-color: color-mix(in srgb, var(--app-accent) 42%, var(--app-border)); color: var(--app-accent); }
 </style>

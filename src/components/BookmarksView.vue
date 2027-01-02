@@ -199,7 +199,7 @@ onMounted(() => {
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5 mb-5">
-        <div class="relative flex-1 min-w-[180px]">
+        <div class="relative flex-1 min-w-[min(180px,100%)]">
           <AppIcon
             name="search"
             :size="15"
@@ -226,7 +226,7 @@ onMounted(() => {
         <select
           v-if="bookFilterOptions.length > 0"
           v-model="selectedBookFilter"
-          class="app-select modern-ctrl-md pl-3 pr-7 text-[13px] max-w-[14rem] shrink-0"
+          class="app-select modern-ctrl-md pl-3 pr-7 text-[13px] w-full sm:w-auto max-w-full sm:max-w-[14rem] shrink-0"
           aria-label="按书籍筛选书签"
         >
           <option value="all">全部书籍 ({{ bookmarks.length }})</option>
@@ -249,10 +249,10 @@ onMounted(() => {
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 flex-1 justify-end min-w-0">
-          <div v-if="bookFilterOptions.length > 0" class="relative shrink-0">
+          <div v-if="bookFilterOptions.length > 0" class="relative w-full sm:w-auto max-w-full sm:max-w-[14rem] shrink-0">
             <select
               v-model="selectedBookFilter"
-              class="app-select pl-3 pr-7 py-2 text-[13px] max-w-[14rem]"
+              class="app-select pl-3 pr-7 py-2 text-[13px] w-full sm:w-auto max-w-full sm:max-w-[14rem]"
               aria-label="按书籍筛选书签"
             >
               <option value="all">全部书籍 ({{ bookmarks.length }})</option>

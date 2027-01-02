@@ -106,7 +106,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown, true))
     <Transition name="fade">
       <div
         v-if="showFolderImport"
-        class="fixed inset-0 app-modal-backdrop z-[210] flex items-center justify-center p-6"
+        class="fixed inset-0 app-modal-backdrop z-[210] flex items-center justify-center p-3 sm:p-6"
         @click.self="closeFolderImport"
         @wheel.stop
       >
@@ -245,7 +245,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown, true))
         </div>
 
         <!-- Footer -->
-        <div class="mt-4 pt-3 border-t border-[var(--app-border)] flex items-center justify-between gap-3">
+        <div class="mt-4 pt-3 border-t border-[var(--app-border)] flex flex-wrap items-center justify-between gap-3">
           <span class="text-[12px] app-muted">
             已发现 {{ folderImportItems.length }} 个文件，已选 {{ selectedCount }} 个
           </span>

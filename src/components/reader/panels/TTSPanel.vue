@@ -140,12 +140,12 @@ const setTimerMode = (mode: 'slider' | 'precise') => {
 .sl::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; background:white; border:2px solid #3b82f6; border-radius:50%; cursor:pointer; }
 .sn { width:52px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:4px 6px; text-align:center; font-size:12px; font-family:monospace; color:white; outline:none; }
 .su { font-size:10px; opacity:0.3; font-family:monospace; min-width:20px; }
-.ss { flex:1; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:8px 12px; font-size:13px; color:white; outline:none; cursor:pointer; }
+.ss { flex:1; min-width:0; max-width:100%; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:8px 12px; font-size:13px; color:white; outline:none; cursor:pointer; }
 .sc { width:36px; height:30px; border:1px solid rgba(255,255,255,0.15); border-radius:8px; background:transparent; cursor:pointer; padding:2px; }
 .ss-info { flex:1; padding:8px 12px; font-size:12px; color:rgba(255,255,255,0.4); font-style:italic; }
 .sp-divider { height:1px; background:rgba(255,255,255,0.06); margin:20px 0; }
-.btn-group { display:flex; gap:6px; flex:1; }
-.btn-group button { flex:1; padding:6px; border-radius:8px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); color:white; font-size:12px; cursor:pointer; transition:all .2s; }
+.btn-group { display:flex; gap:6px; flex:1; min-width:0; flex-wrap:wrap; }
+.btn-group button { flex:1; padding:6px; border-radius:8px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); color:white; font-size:12px; cursor:pointer; transition:all .2s; white-space:nowrap; }
 .btn-group button:hover { background:rgba(255,255,255,0.1); }
 .btn-group button.active { background:#3b82f6; border-color:#3b82f6; font-weight:700; }
 .timer-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:2px; }

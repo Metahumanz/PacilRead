@@ -559,8 +559,8 @@ watch(showImageExportDialog, (shown) => {
 
 <template>
   <div class="pt-6 pb-20" :class="{ 'stats-modern': isModern }">
-    <div class="flex items-start justify-between gap-4 mb-8">
-      <div>
+    <div class="flex flex-wrap items-start justify-between gap-4 mb-8">
+      <div class="min-w-0">
         <div class="flex items-center gap-3 mb-2">
           <button
             v-if="props.bookId !== null"
@@ -839,7 +839,7 @@ watch(showImageExportDialog, (shown) => {
 
     <template v-else>
       <div class="app-card p-5 mb-8">
-        <div class="flex items-center justify-between gap-3 mb-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <div class="text-[15px] font-semibold app-title">连续阅读日历</div>
             <div class="text-[12px] app-muted mt-1">最长连续 {{ calendar.longestStreak }} 天</div>
@@ -882,7 +882,7 @@ watch(showImageExportDialog, (shown) => {
         <button
           v-for="(item, idx) in ranking"
           :key="item.bookIdentity"
-          class="app-row w-full flex items-center gap-4 px-5 py-4 text-left"
+          class="app-row w-full flex items-center gap-3 sm:gap-4 px-3.5 sm:px-5 py-4 text-left"
           @click="item.localBookId && emit('open-book-stats', item.localBookId)"
         >
           <span
@@ -902,7 +902,7 @@ watch(showImageExportDialog, (shown) => {
           </div>
           <div class="text-right shrink-0">
             <div class="text-[13px] font-semibold app-accent-text">{{ formatDuration(item.totalSeconds) }}</div>
-            <div class="text-[11px] app-muted mt-1">{{ new Date(item.lastUpdatedAt).toLocaleString() }}</div>
+            <div class="text-[11px] app-muted mt-1 hidden sm:block">{{ new Date(item.lastUpdatedAt).toLocaleString() }}</div>
           </div>
         </button>
       </div>

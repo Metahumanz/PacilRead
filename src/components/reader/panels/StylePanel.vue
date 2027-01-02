@@ -72,8 +72,10 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
 
 <template>
   <div class="sty-p" @click.stop @wheel.stop>
-    <div class="ph"><span class="pt">排版设置</span><button @click="closePanel" class="px">✕</button></div>
-    
+    <div class="ph"><span class="pt">排版设置</span><button type="button" @click="closePanel" class="px" aria-label="关闭">✕</button></div>
+
+    <div class="panel-scroll-body">
+    <div class="panel-section-title">字体与字色</div>
     <div class="sr">
       <label>字体</label>
       <select v-model="fontFamily" @change="flushStylingSave" class="ss">
@@ -89,6 +91,9 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
       <input type="color" v-model="fontColor" @input="scheduleStylingSave" @change="flushStylingSave" class="sc">
       <input type="text" v-model="fontColor" @change="flushStylingSave" class="sn w72">
     </div>
+
+    <div class="sp-divider"></div>
+    <div class="panel-section-title">尺寸与间距</div>
 
     <div class="sr">
       <label>字号</label>
@@ -157,6 +162,9 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
       <input type="number" v-model.number="blurAmount" @change="flushStylingSave" class="sn"><span class="su">px</span>
     </div>
 
+    <div class="sp-divider"></div>
+    <div class="panel-section-title">排版与视图</div>
+
     <div class="sr">
       <label>文字对齐</label>
       <div class="btn-group">
@@ -195,6 +203,7 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
     </div>
 
     <div class="sp-divider"></div>
+    <div class="panel-section-title">主题与配色</div>
 
     <div class="sr themes-sr">
       <label>预设主题</label>
@@ -208,7 +217,7 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
     <div class="sr themes-sr">
       <label>保存当前</label>
       <div class="flex-row">
-        <input type="text" v-model="newThemeName" placeholder="新主题名称" class="sn flex-1" style="width: auto;">
+        <input type="text" v-model="newThemeName" placeholder="新主题名称" class="sn flex-1" style="width: auto; min-width: 0;">
         <button @click="saveTheme" class="s-btn">保存</button>
       </div>
     </div>
@@ -241,14 +250,17 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
         </button>
       </div>
     </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.sty-p { position:absolute; right:20px; top:60px; max-height: calc(100% - 180px); width:340px; overflow-y:auto; background:rgba(15,23,42,0.95); backdrop-filter:blur(24px); border:1px solid rgba(255,255,255,0.1); border-radius:16px; padding:20px; z-index:60; box-shadow:0 20px 60px rgba(0,0,0,0.5); touch-action: pan-y; -webkit-overflow-scrolling: touch; }
-.sty-p::-webkit-scrollbar { width:4px; }
-.sty-p::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.1); border-radius:2px; }
-.ph { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; }
+.sty-p { position:absolute; right:20px; top:60px; max-height: calc(100% - 180px); width:340px; display:flex; flex-direction:column; overflow:hidden; background:rgba(15,23,42,0.95); backdrop-filter:blur(24px); border:1px solid rgba(255,255,255,0.1); border-radius:16px; padding:20px; z-index:60; box-shadow:0 20px 60px rgba(0,0,0,0.5); touch-action: pan-y; }
+.panel-scroll-body { flex:1; min-height:0; overflow-y:auto; padding-right:2px; -webkit-overflow-scrolling: touch; }
+.panel-scroll-body::-webkit-scrollbar { width:4px; }
+.panel-scroll-body::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.14); border-radius:2px; }
+.panel-section-title { font-size:11px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:rgba(255,255,255,0.45); margin:0 0 12px; }
+.ph { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-shrink:0; }
 .pt { font-size:13px; font-weight:800; text-transform:uppercase; letter-spacing:0.15em; opacity:0.5; }
 .px { background:none; border:none; color:rgba(255,255,255,0.4); cursor:pointer; font-size:16px; }
 .px:hover { color:white; }
@@ -260,13 +272,13 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
 .sn:focus { border-color:#3b82f6; }
 .sn.w72 { width:72px; }
 .su { font-size:10px; opacity:0.3; font-family:monospace; min-width:20px; }
-.ss { flex:1; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:8px 12px; font-size:13px; color:white; outline:none; cursor:pointer; }
+.ss { flex:1; min-width:0; max-width:100%; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:8px 12px; font-size:13px; color:white; outline:none; cursor:pointer; }
 .ss option { background:#0b1320; color:white; }
 .sc { width:36px; height:30px; border:1px solid rgba(255,255,255,0.15); border-radius:8px; background:transparent; cursor:pointer; padding:2px; }
 .sw-note { font-size:10px; color:rgba(255,255,255,0.3); margin-left:4px; }
 .sp-divider { height:1px; background:rgba(255,255,255,0.06); margin:20px 0; }
-.btn-group { display:flex; gap:6px; flex:1; }
-.btn-group button { flex:1; padding:6px; border-radius:8px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); color:white; font-size:12px; cursor:pointer; transition:all .2s; }
+.btn-group { display:flex; gap:6px; flex:1; min-width:0; flex-wrap:wrap; }
+.btn-group button { flex:1; padding:6px; border-radius:8px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); color:white; font-size:12px; cursor:pointer; transition:all .2s; white-space:nowrap; }
 .btn-group button:hover { background:rgba(255,255,255,0.1); }
 .btn-group button.active { background:#3b82f6; border-color:#3b82f6; font-weight:700; }
 .btn-group button:disabled { opacity:.35; cursor:not-allowed; }
@@ -275,7 +287,7 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
 .theme-btns button { min-width:30%; }
 .themes-sr { align-items:flex-start; }
 .themes-sr label { margin-top:6px; }
-.flex-row { display:flex; gap:8px; flex:1; }
+.flex-row { display:flex; gap:8px; flex:1; min-width:0; flex-wrap:wrap; }
 .flex-1 { flex:1; }
 .s-btn { padding:6px 12px; border-radius:8px; background:#3b82f6; border:none; color:white; font-size:12px; font-weight:700; cursor:pointer; transition:all .2s; }
 .s-btn:hover { background:#2563eb; }
@@ -287,4 +299,7 @@ onBeforeUnmount(() => { if (stylingSaveTimer) void flushStylingSave() })
 .theme-n:hover { background:rgba(255,255,255,0.1); }
 .theme-d { padding:4px 6px; font-size:10px; color:rgba(239,68,68,0.7); background:none; border:none; border-left:1px solid rgba(255,255,255,0.1); cursor:pointer; }
 .theme-d:hover { background:rgba(239,68,68,0.2); color:#ef4444; }
+@media (max-width: 420px) {
+  .orientation-note { margin-left: 0; }
+}
 </style>

@@ -290,8 +290,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
     </div>
 
     <!-- Row 2: Search & Icon-only Utility Group -->
-    <div class="flex items-center gap-2.5 mb-4">
-      <div class="relative flex-1 min-w-0">
+    <div class="flex flex-wrap items-center gap-2.5 mb-4">
+      <div class="relative flex-1 min-w-[160px]">
         <AppIcon
           name="search"
           :size="15"
@@ -317,7 +317,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
       </div>
 
       <!-- Pure Icon Utility Group (All strictly 36px high) -->
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center gap-2 shrink-0 ml-auto">
         <button
           type="button"
           data-testid="bookshelf-filter-toggle"
@@ -409,7 +409,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
     <!-- Batch Classification Modal -->
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="showBatchClassification" class="fixed inset-0 app-modal-backdrop z-[210] flex items-center justify-center p-6" @click="closeBatchClassification" @wheel.stop>
+        <div v-if="showBatchClassification" class="fixed inset-0 app-modal-backdrop z-[210] flex items-center justify-center p-3 sm:p-6" @click="closeBatchClassification" @wheel.stop>
           <div class="modern-dialog-card w-full max-w-[440px] p-5 text-[var(--app-text)]" role="dialog" aria-modal="true" aria-labelledby="modern-classification-title" @click.stop>
             <div class="flex items-start justify-between gap-4 mb-4">
               <div>
@@ -549,7 +549,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleBatchDialogKeydown
     <!-- MODERN UNIFIED GRID VIEW -->
     <div
       v-if="!loading && filteredBooks.length > 0 && viewMode === 'grid'"
-      class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5"
+      class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-5"
       :class="managementMode ? 'pb-12 md:pb-6' : 'pb-28 md:pb-10'"
     >
       <div

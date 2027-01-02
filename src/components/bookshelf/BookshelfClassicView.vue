@@ -74,16 +74,16 @@ const handleBatchSuggestionToggle = (tag: string) => {
 
 <template>
   <div class="pt-6">
-    <div class="flex items-center justify-between mb-6 gap-4">
-      <div>
+    <div class="flex flex-wrap items-center justify-between mb-6 gap-4">
+      <div class="min-w-0">
         <h2 class="app-title text-[22px] font-semibold">我的书架</h2>
         <p class="app-muted text-[13px] mt-1">{{ bookshelfStatusText }}</p>
       </div>
 
       <!-- Action Area -->
-      <div class="flex flex-1 max-w-[34rem] items-center gap-2.5">
+      <div class="flex flex-wrap flex-1 max-w-[34rem] min-w-0 items-center justify-end gap-2.5">
         <!-- Search -->
-        <div class="relative flex-1">
+        <div class="relative flex-1 min-w-[160px]">
           <span class="absolute left-3 top-1/2 -translate-y-1/2 opacity-50">🔍</span>
           <input type="text" v-model="searchQuery" placeholder="搜索书名、作者或标签..."
                  class="app-input w-full pl-10 pr-4 py-2 text-sm shadow-inner" />

@@ -26,11 +26,17 @@ import { quoteContextExcerpt } from '../utils/quoteShare'
 import { formatShortcutKey, shortcutEventKeys } from '../utils/keyboardShortcuts'
 import { createThrottledTask } from '../utils/taskScheduler'
 import { isDoublePageAvailable, resolveReaderPageMode } from '../utils/readerPageMode'
+import {
+  computeInitialSelectionRange,
+  computeParagraphSelectionRange,
+  computeSentenceSelectionRange,
+} from '../utils/readerTextSelection'
 
 // Sub-components
 import ReaderHUD from './reader/ReaderHUD.vue'
 import ReaderMenu from './reader/ReaderMenu.vue'
 import ReaderOverlayDialog from './reader/ReaderOverlayDialog.vue'
+import ReaderGuideModal from './reader/ReaderGuideModal.vue'
 import AppIcon from './common/AppIcon.vue'
 import StylePanel from './reader/panels/StylePanel.vue'
 import TOCPanel from './reader/panels/TOCPanel.vue'
@@ -1003,6 +1009,10 @@ const closeActiveReaderPanel = () => {
   showReaderOptions.value = false; showBookmarks.value = false;
 }
 const closeKeyHints = () => { showKeyHints.value = false }
+const openReaderGuide = () => {
+  closeActiveReaderPanel()
+  showKeyHints.value = true
+}
 const disableKeyHints = async () => {
   showKeyHints.value = false
   await saveSetting('hideKeyHints', 'true')
@@ -1010,7 +1020,7 @@ const disableKeyHints = async () => {
 
 const isReaderChromeTarget = (target: EventTarget | null) => {
   const t = target as HTMLElement | null
-  return !!t?.closest('.m-top, .m-bot, .m-info, .m-bottom-card, .sty-p, .toc-p, .search-p, .rules-p, .copy-modal, .reader-options-p, .bookmark-p, .reader-overlay, .selection-menu-layer, .reader-text-selection-layer, .key-hints-overlay, .remote-progress-banner')
+  return !!t?.closest('.m-top, .m-bot, .m-info, .m-bottom-card, .m-bottom-dock, .m-bottom-stack, .sty-p, .toc-p, .search-p, .rules-p, .copy-modal, .reader-options-p, .bookmark-p, .reader-overlay, .selection-menu-layer, .reader-text-selection-layer, .key-hints-overlay, .remote-progress-banner')
 }
 
 const isReaderTextTarget = (target: EventTarget | null) => {
@@ -1102,29 +1112,44 @@ const rectForLineRange = (entry: ReaderSelectionLineEntry, fromOffset: number, t
   return rects.filter(rect => rect.width > 0.5 && rect.height > 0.5)
 }
 
-const caretPointForLineChar = (entry: ReaderSelectionLineEntry, charIndex: number) => {
+const caretSegmentForLineChar = (entry: ReaderSelectionLineEntry, charIndex: number) => {
   const text = String(entry.line.text || '')
   const node = getTextNode(entry.element)
   const lineRect = entry.rect
   const nodeLength = node?.data.length ?? text.length
   const index = Math.max(0, Math.min(text.length, nodeLength, charIndex))
-  if (!node || !text) return { x: lineRect.left, y: lineRect.bottom }
+  const fallback = {
+    x: lineRect.left,
+    top: lineRect.top,
+    bottom: lineRect.bottom,
+    height: Math.max(18, lineRect.height),
+  }
+  if (!node || !text || nodeLength <= 0) return fallback
 
   const range = document.createRange()
+  let rect: DOMRect
   let x = lineRect.left
   if (index <= 0) {
     range.setStart(node, 0)
     range.setEnd(node, Math.min(1, nodeLength))
-    const rect = range.getBoundingClientRect()
+    rect = range.getBoundingClientRect()
     x = rect.width > 0 ? rect.left : lineRect.left
   } else {
     range.setStart(node, index - 1)
     range.setEnd(node, index)
-    const rect = range.getBoundingClientRect()
+    rect = range.getBoundingClientRect()
     x = rect.width > 0 ? rect.right : lineRect.right
   }
   range.detach()
-  return { x, y: lineRect.bottom }
+  if (rect.height <= 0.5) return { ...fallback, x }
+  const top = rect.top - 3
+  const bottom = rect.bottom + 3
+  return { x, top, bottom, height: Math.max(18, bottom - top) }
+}
+
+const caretPointForLineChar = (entry: ReaderSelectionLineEntry, charIndex: number) => {
+  const seg = caretSegmentForLineChar(entry, charIndex)
+  return { x: seg.x, y: seg.bottom }
 }
 
 const lineOffsetFromClientPoint = (entry: ReaderSelectionLineEntry, clientX: number) => {
@@ -1166,61 +1191,6 @@ const charIndexFromClientPoint = (entry: ReaderSelectionLineEntry, clientX: numb
     }
   }
   return nearestIndex
-}
-
-const isLatinWordChar = (char: string) => /[A-Za-z0-9_]/.test(char)
-const isSelectionBoundaryChar = (char: string) => (
-  !char
-  || /\s/.test(char)
-  || /[，。！？；：、,.!?;:()[\]{}<>《》“”‘’"'`~…—–\-+=*/\\|@#$%^&]/.test(char)
-)
-
-const nearestSelectableIndex = (text: string, index: number) => {
-  if (!isSelectionBoundaryChar(text[index] || '')) return index
-  for (let distance = 1; distance <= 3; distance += 1) {
-    const right = index + distance
-    if (right < text.length && !isSelectionBoundaryChar(text[right])) return right
-    const left = index - distance
-    if (left >= 0 && !isSelectionBoundaryChar(text[left])) return left
-  }
-  return -1
-}
-
-const contiguousTextRun = (text: string, index: number) => {
-  let start = index
-  let end = index + 1
-  while (start > 0 && !isSelectionBoundaryChar(text[start - 1])) start -= 1
-  while (end < text.length && !isSelectionBoundaryChar(text[end])) end += 1
-  return { start, end }
-}
-
-const shortWindowAroundIndex = (runStart: number, runEnd: number, index: number, targetLength = 6) => {
-  const length = Math.min(targetLength, Math.max(1, runEnd - runStart))
-  const minStart = runStart
-  const maxStart = Math.max(runStart, runEnd - length)
-  const centered = index - Math.floor((length - 1) / 2)
-  const start = Math.max(minStart, Math.min(centered, maxStart))
-  return { start, end: start + length }
-}
-
-const smartInitialRangeForLine = (entry: ReaderSelectionLineEntry, clientX: number) => {
-  const text = String(entry.line.text || '')
-  if (!text) return null
-  const rawIndex = charIndexFromClientPoint(entry, clientX)
-  const index = nearestSelectableIndex(text, Math.max(0, Math.min(rawIndex, text.length - 1)))
-  if (index < 0) return null
-
-  if (isLatinWordChar(text[index])) {
-    let start = index
-    let end = index + 1
-    while (start > 0 && isLatinWordChar(text[start - 1])) start -= 1
-    while (end < text.length && isLatinWordChar(text[end])) end += 1
-    return { start: entry.textStart + start, end: entry.textStart + end }
-  }
-
-  const run = contiguousTextRun(text, index)
-  const window = shortWindowAroundIndex(run.start, run.end, index)
-  return { start: entry.textStart + window.start, end: entry.textStart + window.end }
 }
 
 const selectionLineFromPoint = (clientY: number) => {
@@ -1277,7 +1247,19 @@ const initialCustomSelectionRange = (pageElement: HTMLElement, slice: PageSlice,
       const closestDistance = Math.abs(clientY - (closest.rect.top + closest.rect.height / 2))
       return distance < closestDistance ? item : closest
     }, entries[0])
-  return smartInitialRangeForLine(entry, clientX)
+  const lineText = String(entry.line.text || '')
+  if (!lineText) return null
+  const rawIndex = Math.max(0, Math.min(charIndexFromClientPoint(entry, clientX), lineText.length - 1))
+  const chapterText = applyReplacements(currentChapterData.value?.body_text || '')
+  const pageRange = sliceBodyRange(slice) ?? { start: entry.textStart, end: entry.textEnd }
+
+  if (chapterText.slice(entry.textStart, entry.textEnd) === lineText) {
+    return computeInitialSelectionRange(chapterText, entry.textStart + rawIndex, pageRange)
+  }
+
+  const localRange = computeInitialSelectionRange(lineText, rawIndex)
+  if (!localRange) return null
+  return { start: entry.textStart + localRange.start, end: entry.textStart + localRange.end }
 }
 
 const startCustomTextSelection = (pageElement: HTMLElement, event: MouseEvent) => {
@@ -1301,8 +1283,71 @@ const updateCustomSelectionFromPoint = (handle: TextSelectionHandle, clientX: nu
   const entry = selectionLineFromPoint(clientY)
   if (!range || !entry) return
   const offset = Math.max(range.start, Math.min(lineOffsetFromClientPoint(entry, clientX), range.end))
-  if (handle === 'start') selection.startOffset = Math.min(offset, selection.endOffset - 1)
-  else selection.endOffset = Math.max(offset, selection.startOffset + 1)
+  if (handle === 'start') {
+    if (offset > selection.endOffset) {
+      selection.startOffset = selection.endOffset
+      selection.endOffset = Math.min(range.end, Math.max(selection.startOffset + 1, offset))
+      customSelectionDragging.value = 'end'
+    } else {
+      selection.startOffset = Math.min(offset, selection.endOffset - 1)
+    }
+  } else {
+    if (offset < selection.startOffset) {
+      selection.endOffset = selection.startOffset
+      selection.startOffset = Math.max(range.start, Math.min(selection.endOffset - 1, offset))
+      customSelectionDragging.value = 'start'
+    } else {
+      selection.endOffset = Math.max(offset, selection.startOffset + 1)
+    }
+  }
+  applyCustomTextSelection()
+}
+
+const isFullSentenceSelected = computed(() => {
+  const selection = customTextSelection.value
+  const slice = getSelectionSlice(selection)
+  if (!selection || !slice) return false
+  const pageRange = sliceBodyRange(slice)
+  if (!pageRange) return false
+  const chapterText = applyReplacements(currentChapterData.value?.body_text || '')
+  const target = computeSentenceSelectionRange(chapterText, { start: selection.startOffset, end: selection.endOffset }, pageRange)
+  return selection.startOffset <= target.start && selection.endOffset >= target.end
+})
+
+const isFullParagraphSelected = computed(() => {
+  const selection = customTextSelection.value
+  const slice = getSelectionSlice(selection)
+  if (!selection || !slice) return false
+  const pageRange = sliceBodyRange(slice)
+  if (!pageRange) return false
+  const chapterText = applyReplacements(currentChapterData.value?.body_text || '')
+  const target = computeParagraphSelectionRange(chapterText, { start: selection.startOffset, end: selection.endOffset }, pageRange)
+  return selection.startOffset <= target.start && selection.endOffset >= target.end
+})
+
+const expandSelectionToSentence = () => {
+  const selection = customTextSelection.value
+  const slice = getSelectionSlice(selection)
+  if (!selection || !slice) return
+  const pageRange = sliceBodyRange(slice)
+  if (!pageRange) return
+  const chapterText = applyReplacements(currentChapterData.value?.body_text || '')
+  const next = computeSentenceSelectionRange(chapterText, { start: selection.startOffset, end: selection.endOffset }, pageRange)
+  selection.startOffset = next.start
+  selection.endOffset = next.end
+  applyCustomTextSelection()
+}
+
+const expandSelectionToParagraph = () => {
+  const selection = customTextSelection.value
+  const slice = getSelectionSlice(selection)
+  if (!selection || !slice) return
+  const pageRange = sliceBodyRange(slice)
+  if (!pageRange) return
+  const chapterText = applyReplacements(currentChapterData.value?.body_text || '')
+  const next = computeParagraphSelectionRange(chapterText, { start: selection.startOffset, end: selection.endOffset }, pageRange)
+  selection.startOffset = next.start
+  selection.endOffset = next.end
   applyCustomTextSelection()
 }
 
@@ -1347,9 +1392,9 @@ const customSelectionRects = computed<ReaderSelectionRect[]>(() => {
         key: `${entry.line.key}-${rectIndex}`,
         style: {
           left: `${rect.left}px`,
-          top: `${entry.rect.top}px`,
+          top: `${rect.top - 3}px`,
           width: `${rect.width}px`,
-          height: `${entry.rect.height}px`,
+          height: `${rect.height + 6}px`,
         },
       })
     })
@@ -1362,20 +1407,38 @@ const customSelectionHandles = computed<ReaderSelectionHandleView[]>(() => {
   const selection = customTextSelection.value
   if (!selection) return []
   const entries = getSelectionLineEntries(selection)
-  const pointForOffset = (offset: number, isEnd: boolean) => {
+  const segmentForOffset = (offset: number, isEnd: boolean) => {
     const entry = entries.find((item) => (
       isEnd
         ? offset > item.textStart && offset <= item.textEnd
         : offset >= item.textStart && offset <= item.textEnd
     )) || (isEnd ? entries[entries.length - 1] : entries[0])
     if (!entry) return null
-    return caretPointForLineChar(entry, clampCharIndex(entry.line, offset))
+    return caretSegmentForLineChar(entry, clampCharIndex(entry.line, offset))
   }
-  const start = pointForOffset(selection.startOffset, false)
-  const end = pointForOffset(selection.endOffset, true)
+  const start = segmentForOffset(selection.startOffset, false)
+  const end = segmentForOffset(selection.endOffset, true)
   const handles: ReaderSelectionHandleView[] = []
-  if (start) handles.push({ key: 'start', style: { left: `${start.x}px`, top: `${start.y}px` } })
-  if (end) handles.push({ key: 'end', style: { left: `${end.x}px`, top: `${end.y}px` } })
+  if (start) {
+    handles.push({
+      key: 'start',
+      style: {
+        left: `${start.x}px`,
+        top: `${start.top}px`,
+        '--sel-h': `${start.height}px`,
+      } as CSSProperties,
+    })
+  }
+  if (end) {
+    handles.push({
+      key: 'end',
+      style: {
+        left: `${end.x}px`,
+        top: `${end.top}px`,
+        '--sel-h': `${end.height}px`,
+      } as CSSProperties,
+    })
+  }
   return handles
 })
 
@@ -1406,7 +1469,8 @@ const customSelectionBounds = computed<ReaderSelectionBounds | null>(() => {
   handles.forEach((handle) => {
     const x = cssPx(handle.style.left)
     const y = cssPx(handle.style.top)
-    include(x - 24, y - 24, x + 24, y + 44)
+    const segH = cssPx((handle.style as Record<string, unknown>)['--sel-h']) || 24
+    include(x - 20, y - 20, x + 20, y + segH + 22)
   })
   if (!Number.isFinite(bounds.left) || !Number.isFinite(bounds.top)) return null
   return bounds
@@ -1426,9 +1490,9 @@ const inflateBounds = (bounds: ReaderSelectionBounds, amount: number): ReaderSel
 const selectionMenuStyle = computed<CSSProperties>(() => {
   const viewport = viewportSize.value
   const margin = 14
-  const edge = 16
-  const menuWidth = Math.min(328, Math.max(240, viewport.width - edge * 2))
-  const menuHeight = 112
+  const edge = 12
+  const menuWidth = Math.min(336, Math.max(240, viewport.width - edge * 2))
+  const menuHeight = 158
   const safeMaxLeft = Math.max(edge, viewport.width - menuWidth - edge)
   const safeMaxTop = Math.max(edge, viewport.height - menuHeight - edge)
   const anchor = selectionMenuPosition.value
@@ -1647,7 +1711,8 @@ const isEditableKeyTarget = (target: EventTarget | null) => {
 }
 
 const shouldBlockReaderShortcuts = (target: EventTarget | null) => (
-  showMenu.value
+  showKeyHints.value
+  || showMenu.value
   || showSelectionMenu.value
   || showSharePreview.value
   || showCopyModal.value
@@ -1661,7 +1726,8 @@ const handleKeydown = (e: KeyboardEvent) => {
   if (k === 'Escape') {
     if (document.querySelector('[role="menu"]')) return
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation()
-    if (showSelectionMenu.value) { showSelectionMenu.value = false; return }
+    if (showKeyHints.value) { closeKeyHints(); return }
+    if (showSelectionMenu.value || customTextSelection.value) { closeSelectionMenu(); return }
     if (showSharePreview.value) { showSharePreview.value = false; return }
     if (showCopyModal.value) { showCopyModal.value = false; return }
     if (activeReaderPanel.value) { closeActiveReaderPanel(); return }
@@ -2080,86 +2146,14 @@ onUnmounted(async () => {
         ></button>
       </div>
 
-      <!-- Key Hints -->
-      <Transition name="fade">
-        <div
-          v-if="showKeyHints"
-          class="key-hints-overlay absolute inset-0 z-[100] flex items-center justify-center p-6"
-          :class="isModern ? 'app-modal-backdrop' : 'bg-black/40 backdrop-blur-sm'"
-          @click.stop
-          @pointerdown.stop
-          @pointermove.stop
-          @pointerup.stop
-          @pointercancel.stop
-          @wheel.stop
-          @contextmenu.prevent.stop
-        >
-          <div
-            v-if="isModern"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="modern-key-hints-title"
-            class="modern-dialog-card w-full max-w-md p-6 text-[var(--app-text)]"
-          >
-            <div class="flex items-start justify-between gap-4 mb-5">
-              <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-[var(--app-accent-soft)] text-[var(--app-accent)] flex items-center justify-center shrink-0">
-                  <AppIcon name="keyboard" :size="18" />
-                </div>
-                <div>
-                  <h3 id="modern-key-hints-title" class="text-[17px] font-semibold app-title">快捷键指南</h3>
-                  <p class="text-[12px] app-muted mt-0.5">阅读常用按键与手势操作</p>
-                </div>
-              </div>
-              <button type="button" class="modern-dialog-close" aria-label="关闭快捷键指南" @click="closeKeyHints">
-                <AppIcon name="x" :size="15" />
-              </button>
-            </div>
-
-            <div class="space-y-2.5 mb-6">
-              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
-                <span class="text-[13px] app-subtitle">上一页</span>
-                <div class="flex flex-wrap justify-end gap-1.5">
-                  <kbd v-for="key in previousKeyLabels" :key="key" class="px-2 py-0.5 rounded-md bg-[var(--app-surface-raised)] border border-[var(--app-border)] text-[12px] font-mono app-title shadow-sm">{{ key }}</kbd>
-                </div>
-              </div>
-              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
-                <span class="text-[13px] app-subtitle">下一页</span>
-                <div class="flex flex-wrap justify-end gap-1.5">
-                  <kbd v-for="key in nextKeyLabels" :key="key" class="px-2 py-0.5 rounded-md bg-[var(--app-surface-raised)] border border-[var(--app-border)] text-[12px] font-mono app-title shadow-sm">{{ key }}</kbd>
-                </div>
-              </div>
-              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
-                <span class="text-[13px] app-subtitle">退出 / 菜单</span>
-                <kbd class="px-2 py-0.5 rounded-md bg-[var(--app-surface-raised)] border border-[var(--app-border)] text-[12px] font-mono app-title shadow-sm">ESC</kbd>
-              </div>
-              <div class="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-secondary)] border border-[var(--app-border)]">
-                <span class="text-[13px] app-subtitle">鼠标操作</span>
-                <span class="text-[12px] app-muted">点击中间唤出菜单</span>
-              </div>
-            </div>
-
-            <div class="flex gap-2.5">
-              <button type="button" class="app-button modern-ctrl-md flex-1 justify-center text-[13px]" @click="disableKeyHints">不再提示</button>
-              <button type="button" class="app-button app-button-primary modern-ctrl-md flex-1 justify-center text-[13px]" @click="closeKeyHints">我知道了</button>
-            </div>
-          </div>
-
-          <div v-else class="glass-dark p-8 rounded-3xl w-full max-w-md shadow-2xl border border-white/10 animate-scale-up">
-            <h3 class="text-2xl font-bold mb-6 flex items-center gap-3">⌨️ 快捷键指南</h3>
-            <div class="space-y-4 mb-8">
-              <div class="flex items-center justify-between gap-4 p-3 glass rounded-xl"><span class="text-slate-300 shrink-0">上一页</span><div class="flex flex-wrap justify-end gap-1"><kbd v-for="key in previousKeyLabels" :key="key" class="px-2 py-1 bg-white/10 rounded-lg shadow-sm border border-white/5 text-sm font-mono">{{ key }}</kbd></div></div>
-              <div class="flex items-center justify-between gap-4 p-3 glass rounded-xl"><span class="text-slate-300 shrink-0">下一页</span><div class="flex flex-wrap justify-end gap-1"><kbd v-for="key in nextKeyLabels" :key="key" class="px-2 py-1 bg-white/10 rounded-lg shadow-sm border border-white/5 text-sm font-mono">{{ key }}</kbd></div></div>
-              <div class="flex items-center justify-between p-3 glass rounded-xl"><span class="text-slate-300">退出 / 菜单</span><kbd class="px-2 py-1 bg-white/10 rounded-lg shadow-sm border border-white/5 text-sm font-mono">ESC</kbd></div>
-              <div class="flex items-center justify-between p-3 glass rounded-xl"><span class="text-slate-300">鼠标操作</span><span class="text-xs text-slate-400">点击中间唤出菜单</span></div>
-            </div>
-            <div class="flex gap-4">
-              <button @click="disableKeyHints" class="flex-1 py-3 px-4 glass-card rounded-xl text-sm border border-white/5">不再提示</button>
-              <button @click="closeKeyHints" class="flex-1 py-3 px-4 bg-blue-600 rounded-xl text-sm font-bold shadow-lg shadow-blue-500/20">我知道了</button>
-            </div>
-          </div>
-        </div>
-      </Transition>
+      <ReaderGuideModal
+        :open="showKeyHints"
+        :is-modern="isModern"
+        :previous-key-labels="previousKeyLabels"
+        :next-key-labels="nextKeyLabels"
+        @close="closeKeyHints"
+        @disable="disableKeyHints"
+      />
 
       <ReaderHUD v-if="!showMenu && !hudFollowPage" v-bind="currentHudProps" />
 
@@ -2290,6 +2284,7 @@ onUnmounted(async () => {
             :book="book"
             :effective-page-mode="effectivePageMode"
             @close="showReaderOptions=false"
+            @open-guide="openReaderGuide"
             @update-book="(d) => { if(book) { book.title = d.title; book.author = d.author; } }"
           />
         </Transition>
@@ -2303,13 +2298,47 @@ onUnmounted(async () => {
           @contextmenu.prevent.stop="closeSelectionMenu"
           @wheel.stop
         >
-          <div class="selection-action-menu" :style="selectionMenuStyle" @click.stop @contextmenu.prevent.stop>
-            <button style="--d:0ms;--rd:30ms" type="button" @click="copySelectedText">复制</button>
-            <button style="--d:8ms;--rd:24ms" type="button" @click="shareSelectedText">分享</button>
-            <button style="--d:16ms;--rd:18ms" type="button" @click="replaceSelectedText">替换</button>
-            <button style="--d:24ms;--rd:12ms" type="button" @click="searchSelectedText">搜索</button>
-            <button style="--d:32ms;--rd:6ms" type="button" @click="speakSelectedText">朗读</button>
-            <button style="--d:40ms;--rd:0ms" type="button" @click="editSelectedText">编辑</button>
+          <div
+            class="selection-action-menu"
+            :class="{ 'is-dragging': customSelectionDragging !== null }"
+            :style="selectionMenuStyle"
+            @click.stop
+            @contextmenu.prevent.stop
+          >
+            <div class="selection-menu-head">
+              <span class="selection-menu-preview">{{ selectedText }}</span>
+              <span class="selection-menu-count">{{ selectedText.length }} 字</span>
+              <div class="selection-menu-expand">
+                <button type="button" class="selection-expand-btn" :class="{ 'is-active': isFullSentenceSelected }" @click="expandSelectionToSentence">选整句</button>
+                <button type="button" class="selection-expand-btn" :class="{ 'is-active': isFullParagraphSelected }" @click="expandSelectionToParagraph">选整段</button>
+              </div>
+            </div>
+            <div class="selection-menu-actions">
+              <button style="--d:0ms;--rd:30ms" type="button" class="selection-act-btn" @click="copySelectedText">
+                <AppIcon name="copy" :size="15" />
+                <span>复制</span>
+              </button>
+              <button style="--d:8ms;--rd:24ms" type="button" class="selection-act-btn" @click="shareSelectedText">
+                <AppIcon name="share" :size="15" />
+                <span>分享</span>
+              </button>
+              <button style="--d:16ms;--rd:18ms" type="button" class="selection-act-btn" @click="replaceSelectedText">
+                <AppIcon name="replace" :size="15" />
+                <span>替换</span>
+              </button>
+              <button style="--d:24ms;--rd:12ms" type="button" class="selection-act-btn" @click="searchSelectedText">
+                <AppIcon name="search" :size="15" />
+                <span>搜索</span>
+              </button>
+              <button style="--d:32ms;--rd:6ms" type="button" class="selection-act-btn" @click="speakSelectedText">
+                <AppIcon name="volume" :size="15" />
+                <span>朗读</span>
+              </button>
+              <button style="--d:40ms;--rd:0ms" type="button" class="selection-act-btn" @click="editSelectedText">
+                <AppIcon name="edit" :size="15" />
+                <span>编辑</span>
+              </button>
+            </div>
           </div>
         </div>
       </Transition>
@@ -2323,7 +2352,10 @@ onUnmounted(async () => {
       >
         <div class="copy-modal reader-text-modal" @click.stop @wheel.stop>
           <div class="reader-text-modal-head">
-            <h3>文字提取与复制</h3>
+            <div class="flex items-baseline gap-2.5 min-w-0">
+              <h3>文字提取与复制</h3>
+              <span class="text-[12px] app-muted tabular-nums shrink-0">{{ selectedText.length }} 字</span>
+            </div>
             <button type="button" :class="{ 'modern-dialog-close': isModern }" aria-label="关闭" @click="showCopyModal = false">
               <AppIcon v-if="isModern" name="x" :size="15" />
               <template v-else>✕</template>
@@ -2393,20 +2425,29 @@ onUnmounted(async () => {
 .quote-source { color:var(--app-text-secondary); font:700 34px/1.2 var(--app-font-body,"Microsoft YaHei",sans-serif); }
 .quote-meta { margin-top:24px; color:var(--app-text-muted); font:400 26px/1.2 var(--app-font-body,"Microsoft YaHei",sans-serif); }
 .reader-text-selection-layer { position:fixed; inset:0; z-index:99; pointer-events:none; }
-.reader-text-selection-mark { position:fixed; border-radius:4px; background:rgba(96,165,250,.28); box-shadow:inset 0 0 0 1px rgba(147,197,253,.24); mix-blend-mode:multiply; animation:reader-selection-mark-in 120ms ease-out; pointer-events:none; }
-.reader-text-selection-handle { position:fixed; width:30px; height:38px; padding:0; margin:-3px 0 0 -15px; border:0; background:transparent; cursor:grab; pointer-events:auto; touch-action:none; }
+.reader-text-selection-mark { position:fixed; border-radius:5px; background:color-mix(in srgb, var(--app-accent, #3b82f6) 28%, transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--app-accent, #3b82f6) 36%, transparent); animation:reader-selection-mark-in 120ms ease-out; pointer-events:none; }
+.reader-text-selection-handle { position:fixed; width:30px; height:var(--sel-h, 24px); padding:0; margin:0 0 0 -15px; border:0; background:transparent; cursor:grab; pointer-events:auto; touch-action:none; }
 .reader-text-selection-handle:active { cursor:grabbing; }
-.reader-text-selection-handle::before { content:""; position:absolute; left:14px; top:-15px; width:2px; height:24px; border-radius:999px; background:#60a5fa; box-shadow:0 0 0 1px rgba(15,23,42,.36),0 2px 8px rgba(37,99,235,.28); }
-.reader-text-selection-handle::after { content:""; position:absolute; left:7px; top:7px; width:16px; height:16px; border-radius:999px; background:#60a5fa; box-shadow:0 0 0 3px rgba(15,23,42,.86),0 8px 18px rgba(0,0,0,.28); }
-.reader-text-selection-handle-start::before { top:-15px; }
-.reader-text-selection-handle-end::before { top:-15px; }
-@keyframes reader-selection-mark-in { from { opacity:0; transform:scaleY(.82); } to { opacity:1; transform:scaleY(1); } }
+.reader-text-selection-handle::before { content:""; position:absolute; left:14px; top:0; width:2px; height:var(--sel-h, 24px); border-radius:999px; background:var(--app-accent, #3b82f6); box-shadow:0 0 0 1px rgba(255,255,255,.45); pointer-events:none; }
+.reader-text-selection-handle::after { content:""; position:absolute; left:8px; width:14px; height:14px; border-radius:999px; background:var(--app-accent, #3b82f6); box-shadow:0 0 0 2.5px rgba(255,255,255,.94), 0 4px 12px rgba(15,23,42,.32); }
+.reader-text-selection-handle-start::after { top:-12px; }
+.reader-text-selection-handle-end::after { top:calc(var(--sel-h, 24px) - 2px); }
+@keyframes reader-selection-mark-in { from { opacity:0; transform:scaleY(.86); } to { opacity:1; transform:scaleY(1); } }
 .selection-menu-layer { position:fixed; inset:0; z-index:98; pointer-events:none; }
-.selection-action-menu { position:fixed; width:min(328px, calc(100vw - 32px)); display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:10px; border:1px solid rgba(255,255,255,.12); border-radius:16px; background:rgba(15,23,42,.96); box-shadow:0 22px 58px rgba(0,0,0,.48); backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%); }
+.selection-action-menu { position:fixed; width:min(336px, calc(100vw - 24px)); display:flex; flex-direction:column; gap:10px; padding:11px; border:1px solid rgba(255,255,255,.12); border-radius:18px; background:rgba(15,23,42,.96); box-shadow:0 22px 58px rgba(0,0,0,.48); backdrop-filter:blur(24px) saturate(160%); -webkit-backdrop-filter:blur(24px) saturate(160%); transition:opacity 140ms ease; }
+.selection-action-menu.is-dragging { opacity:0 !important; pointer-events:none !important; }
 .selection-action-menu,
 .selection-action-menu button { pointer-events:auto; }
-.selection-action-menu button { min-height:40px; border:1px solid rgba(255,255,255,.1); border-radius:10px; color:white; background:rgba(255,255,255,.075); font-size:13px; font-weight:750; cursor:pointer; opacity:0; transform:translateY(4px) scale(.97); animation:selection-action-in 150ms cubic-bezier(.22,1,.36,1) forwards; animation-delay:var(--d); }
-.selection-action-menu button:hover { border-color:rgba(96,165,250,.5); background:rgba(59,130,246,.22); }
+.selection-menu-head { display:flex; align-items:center; gap:8px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,.1); min-width:0; }
+.selection-menu-preview { flex:1; min-width:0; font-size:12px; opacity:.82; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.selection-menu-count { font-size:11px; opacity:.55; font-variant-numeric:tabular-nums; white-space:nowrap; flex-shrink:0; }
+.selection-menu-expand { display:flex; align-items:center; gap:4px; flex-shrink:0; }
+.selection-expand-btn { height:24px; padding:0 8px; border-radius:999px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.08); color:white; font-size:11px; font-weight:600; cursor:pointer; white-space:nowrap; transition:background .15s, border-color .15s; }
+.selection-expand-btn:hover { border-color:rgba(96,165,250,.55); background:rgba(59,130,246,.22); }
+.selection-expand-btn.is-active { border-color:var(--app-accent, #3b82f6); background:var(--app-accent, #3b82f6); color:var(--app-text-on-primary, #fff); }
+.selection-menu-actions { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:7px; }
+.selection-act-btn { min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; border:1px solid rgba(255,255,255,.1); border-radius:11px; color:white; background:rgba(255,255,255,.075); font-size:11.5px; font-weight:650; cursor:pointer; opacity:0; transform:translateY(4px) scale(.97); animation:selection-action-in 150ms cubic-bezier(.22,1,.36,1) forwards; animation-delay:var(--d); transition:background .15s, border-color .15s, color .15s; }
+.selection-act-btn:hover { border-color:rgba(96,165,250,.5); background:rgba(59,130,246,.22); }
 .selection-menu-enter-active { transition:opacity 170ms cubic-bezier(0.22, 1, 0.36, 1); }
 .selection-menu-leave-active { transition:opacity 130ms cubic-bezier(0.4, 0, 1, 1); }
 .selection-menu-enter-active .selection-action-menu { transition:opacity 150ms ease-out, transform 170ms cubic-bezier(0.22, 1, 0.36, 1); }
@@ -2414,7 +2455,7 @@ onUnmounted(async () => {
 .selection-menu-enter-from,.selection-menu-leave-to { opacity:0; }
 .selection-menu-enter-from .selection-action-menu { opacity:0; transform:scale(0.94); }
 .selection-menu-leave-to .selection-action-menu { opacity:0; transform:scale(0.96); }
-.selection-menu-leave-active .selection-action-menu button { animation:selection-action-out 100ms ease forwards; animation-delay:var(--rd); }
+.selection-menu-leave-active .selection-act-btn { animation:selection-action-out 100ms ease forwards; animation-delay:var(--rd); }
 @keyframes selection-action-in { to { opacity:1; transform:translateY(0) scale(1); } }
 @keyframes selection-action-out { to { opacity:0; transform:translateY(4px) scale(.98); } }
 .reader-text-modal { height:100%; display:flex; flex-direction:column; gap:16px; padding:22px; color:#f8fafc; }
@@ -2424,7 +2465,7 @@ onUnmounted(async () => {
 .reader-text-modal-head button { width:34px; height:34px; }
 .reader-text-area { flex:1; min-height:180px; resize:none; user-select:text; color:#e2e8f0; background:rgba(15,23,42,.62); border:1px solid rgba(255,255,255,.12); border-radius:14px; padding:14px; outline:none; line-height:1.7; }
 .reader-text-area:focus { border-color:#3b82f6; box-shadow:0 0 0 3px rgba(59,130,246,.18); }
-.reader-text-modal-actions { display:flex; justify-content:flex-end; gap:10px; }
+.reader-text-modal-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; }
 .reader-text-modal-actions button { min-height:40px; padding:0 16px; font-weight:750; }
 .reader-text-modal-actions button:last-child { border-color:#3b82f6; color:white; background:#2563eb; }
 .reader-text-modal-actions button:disabled { opacity:.55; cursor:default; }
@@ -2438,7 +2479,7 @@ onUnmounted(async () => {
 .share-preview-scroll img { width:100%; height:auto; border-radius:10px; }
 .share-preview-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .share-preview-actions .app-button,.share-preview-dismiss { min-height:48px; justify-content:center; }
-.bookmark-toast { position:absolute; left:50%; top:86px; transform:translateX(-50%); z-index:70; padding:8px 14px; border-radius:999px; background:rgba(15,23,42,0.9); border:1px solid rgba(255,255,255,0.12); color:white; font-size:13px; font-weight:700; box-shadow:0 12px 32px rgba(0,0,0,0.35); backdrop-filter:blur(16px); }
+.bookmark-toast { position:absolute; left:50%; top:86px; max-width:calc(100vw - 24px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transform:translateX(-50%); z-index:70; padding:8px 14px; border-radius:999px; background:rgba(15,23,42,0.9); border:1px solid rgba(255,255,255,0.12); color:white; font-size:13px; font-weight:700; box-shadow:0 12px 32px rgba(0,0,0,0.35); backdrop-filter:blur(16px); }
 .remote-progress-banner { position:absolute; z-index:80; top:16px; left:50%; width:min(780px,calc(100% - 32px)); min-height:68px; transform:translateX(-50%); box-sizing:border-box; display:flex; align-items:center; gap:18px; padding:12px 14px 12px 18px; border:1px solid var(--app-border); border-radius:var(--app-radius-card); color:var(--app-text); background:color-mix(in srgb,var(--app-surface) 92%,transparent); box-shadow:var(--app-shadow-hover); backdrop-filter:blur(18px); user-select:none; }
 .remote-progress-copy { min-width:0; flex:1; display:flex; flex-direction:column; gap:5px; }
 .remote-progress-copy strong { overflow:hidden; color:var(--app-text); font-size:14px; line-height:1.35; text-overflow:ellipsis; white-space:nowrap; }
@@ -2478,15 +2519,41 @@ onUnmounted(async () => {
   -webkit-backdrop-filter: blur(20px) saturate(165%);
   color: var(--app-text);
 }
-.reader-root.is-modern-reader .selection-action-menu button {
+.reader-root.is-modern-reader .selection-menu-head {
+  border-bottom-color: color-mix(in srgb, var(--app-border) 80%, transparent);
+}
+.reader-root.is-modern-reader .selection-menu-preview {
+  color: var(--app-text);
+  opacity: 0.9;
+}
+.reader-root.is-modern-reader .selection-menu-count {
+  color: var(--app-text-muted);
+  opacity: 1;
+}
+.reader-root.is-modern-reader .selection-expand-btn {
+  border: 1px solid var(--app-border);
+  color: var(--app-text-secondary);
+  background: color-mix(in srgb, var(--app-surface-secondary) 88%, transparent);
+}
+.reader-root.is-modern-reader .selection-expand-btn:hover {
+  border-color: var(--app-accent);
+  background: color-mix(in srgb, var(--app-accent) 14%, var(--app-surface-secondary));
+  color: var(--app-accent);
+}
+.reader-root.is-modern-reader .selection-expand-btn.is-active {
+  border-color: var(--app-accent);
+  background: var(--app-accent);
+  color: var(--app-text-on-primary);
+}
+.reader-root.is-modern-reader .selection-act-btn {
   border: 1px solid var(--app-border);
   color: var(--app-text);
-  background: color-mix(in srgb, var(--app-surface-secondary) 88%, transparent);
+  background: color-mix(in srgb, var(--app-surface-secondary) 90%, transparent);
   font-weight: 600;
 }
-.reader-root.is-modern-reader .selection-action-menu button:hover {
+.reader-root.is-modern-reader .selection-act-btn:hover {
   border-color: var(--app-accent);
-  background: color-mix(in srgb, var(--app-accent) 16%, var(--app-surface-secondary));
+  background: color-mix(in srgb, var(--app-accent) 14%, var(--app-surface-secondary));
   color: var(--app-accent);
 }
 .reader-root.is-modern-reader .reader-text-modal,

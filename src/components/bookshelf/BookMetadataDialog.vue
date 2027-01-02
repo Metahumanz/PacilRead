@@ -73,7 +73,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown, true))
     <Transition name="fade">
       <div
         v-if="editingBook"
-        class="fixed inset-0 app-modal-backdrop z-[210] flex items-center justify-center p-6"
+        class="fixed inset-0 app-modal-backdrop z-[210] flex items-center justify-center p-3 sm:p-6"
         @click.self="closeBookMetadataEditor"
         @wheel.stop
       >
@@ -134,7 +134,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown, true))
             </div>
 
             <div class="space-y-2">
-              <div class="grid grid-cols-[1fr_92px] gap-2.5">
+              <div class="grid grid-cols-1 sm:grid-cols-[1fr_92px] gap-2.5">
                 <div>
                   <label class="block text-[12px] font-medium app-subtitle mb-1">所属系列</label>
                   <div class="flex gap-1.5">
@@ -142,7 +142,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown, true))
                       v-model="seriesInput"
                       type="text"
                       placeholder="可选，如：地球往事"
-                      class="app-input flex-1 px-3 text-[13px]"
+                      class="app-input flex-1 min-w-0 px-3 text-[13px]"
                       :class="isModern ? 'modern-ctrl-md' : 'py-1.5'"
                     />
                     <button

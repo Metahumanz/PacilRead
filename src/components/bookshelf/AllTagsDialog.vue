@@ -47,7 +47,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown, true))
     <Transition name="fade">
       <div
         v-if="showAllTagsDialog"
-        class="fixed inset-0 app-modal-backdrop z-[210] flex items-center justify-center p-6"
+        class="fixed inset-0 app-modal-backdrop z-[210] flex items-center justify-center p-3 sm:p-6"
         @click.self="closeAllTagsDialog"
         @wheel.stop
       >
@@ -76,7 +76,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown, true))
           </div>
 
           <div class="flex flex-wrap items-center gap-2 mb-4">
-            <div class="relative flex-1 min-w-[180px]">
+            <div class="relative flex-1 min-w-[min(180px,100%)]">
               <AppIcon name="search" :size="14" class="absolute left-3 top-1/2 -translate-y-1/2 opacity-55 pointer-events-none" />
               <input
                 v-model="tagQuery"

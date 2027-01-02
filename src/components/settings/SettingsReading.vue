@@ -78,10 +78,10 @@ const toggleBookshelfAddEntry = async () => {
       <div class="p-4 app-row">
         <div class="flex items-start gap-4">
           <span class="text-xl opacity-80 mt-0.5">⌨️</span>
-          <div class="flex-1">
+          <div class="flex-1 min-w-0">
             <div class="text-[14px] font-medium app-title">翻页按键绑定</div>
             <div class="text-[12px] app-muted mt-0.5 mb-3">自定义全局翻页按键（点击下方已绑按键可移除）</div>
-            <div class="grid grid-cols-2 gap-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
               <div>
                 <label class="block text-[12px] app-muted mb-2 font-medium">下一页 / 下一章绑定</label>
                 <div class="flex flex-wrap gap-1.5 mb-2 min-h-[28px]">
