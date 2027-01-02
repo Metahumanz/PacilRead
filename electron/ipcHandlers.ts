@@ -20,7 +20,7 @@ import {
   rememberUserSelectedDirectory,
   rememberUserSelectedPath,
 } from './ipcGuards'
-import { getCurrentDisplayRefreshRate, getMainWindow, usesClassicIcon, setClassicIcon, setNativeThemeSource, setWinBackgroundMaterial } from './appWindow'
+import { getCurrentDisplayRefreshRate, getMainWindow, usesClassicIcon, setClassicIcon, setNativeThemeSource, setWinBackgroundMaterial, setWindowControlsVisible } from './appWindow'
 import { getPlatformGlassInfo, setNativeLiquidGlassFrame, setNativeLiquidGlassVisible } from './macosGlass'
 import { isPortableBuild } from './runtime'
 import {
@@ -177,11 +177,10 @@ export function registerIpcHandlers(): void {
     }
   })
   
-  // Requirement 4: hide/show titlebar (no-op since we use custom buttons now, but kept for compatibility)
-  ipcMain.handle('win:setControlsVisible', async (_, visible: boolean) => {
-    // titleBarOverlay is disabled, so we only need to return if the frontend should hide buttons
-    return visible
-  })
+  // Hide/show native macOS traffic lights dynamically in reader mode
+  ipcMain.handle('win:setControlsVisible', async (_, visible: boolean) => (
+    setWindowControlsVisible(Boolean(visible))
+  ))
   
   ipcMain.handle('win:minimize', () => getMainWindow()?.minimize())
   ipcMain.handle('win:toggleMaximize', () => {

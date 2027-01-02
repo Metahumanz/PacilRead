@@ -1888,11 +1888,13 @@ watch([currentPage, currentChapterIndex], () => {
   showSelectionMenu.value = false
   clearCustomTextSelection()
 })
+watch(showMenu, (visible) => {
+  window.electronAPI.win.setControlsVisible(visible)
+}, { immediate: true })
 
 // ---- Lifecycle ----
 onMounted(async () => {
   const openedAt = perfNow()
-  window.electronAPI.win.setControlsVisible(false)
   await loadAllSettings()
   await fetchBook()
   await fetchChapters()

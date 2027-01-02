@@ -699,10 +699,6 @@
   top: 24px;
 }
 
-:root[data-ui-mode="modern"][data-platform="mac"] .reader-root.is-modern-reader .bookmark-toast {
-  top: 52px;
-}
-
 :root[data-ui-mode="modern"] .reader-root.is-modern-reader .bookmark-toast.is-menu-open {
   top: 82px;
 }

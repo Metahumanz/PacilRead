@@ -14,6 +14,7 @@ import { normalizeWinBackgroundMaterial, type WinBackgroundMaterial } from '../s
 
 let mainWindow: BrowserWindow | null = null
 let nativeThemeListenerAttached = false
+let windowControlsVisible = true
 const MIN_DISPLAY_REFRESH_RATE = 24
 const MAX_DISPLAY_REFRESH_RATE = 360
 const DEFAULT_DISPLAY_REFRESH_RATE = 60
@@ -56,6 +57,20 @@ export function setClassicIcon(classic: unknown): void {
 
 export function getMainWindow(): BrowserWindow | null {
   return mainWindow
+}
+
+export function setWindowControlsVisible(visible: boolean): boolean {
+  windowControlsVisible = Boolean(visible)
+  if (process.platform === 'darwin' && mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      if (!mainWindow.isFullScreen()) {
+        mainWindow.setWindowButtonVisibility(windowControlsVisible)
+      }
+    } catch (error) {
+      console.warn('[Window] setWindowButtonVisibility failed:', error)
+    }
+  }
+  return windowControlsVisible
 }
 
 // ---- Window bounds persistence ----
@@ -344,6 +359,7 @@ export function createWindow(): void {
   const isMac = process.platform === 'darwin'
   const isWin = process.platform === 'win32'
   const isOffscreenQa = process.env.PACILREAD_QA_OFFSCREEN === '1'
+  windowControlsVisible = true
   if (isMac) {
     setNativeThemeSource(readPersistedAppThemeMode())
   }
@@ -408,7 +424,9 @@ export function createWindow(): void {
   mainWindow.webContents.once('did-finish-load', () => {
     if (wantsNativeGlass && mainWindow && !mainWindow.isDestroyed()) {
       applyNativeLiquidGlass(mainWindow, nativeTheme.shouldUseDarkColors)
-      mainWindow.setWindowButtonVisibility(true)
+      if (!mainWindow.isFullScreen()) {
+        mainWindow.setWindowButtonVisibility(windowControlsVisible)
+      }
     }
   })
   
@@ -417,7 +435,16 @@ export function createWindow(): void {
   mainWindow.on('unmaximize', () => mainWindow?.webContents.send('win:isMaximized', false))
   mainWindow.on('restore', () => mainWindow?.webContents.send('win:isMaximized', false))
   mainWindow.on('enter-full-screen', () => mainWindow?.webContents.send('win:isFullScreen', true))
-  mainWindow.on('leave-full-screen', () => mainWindow?.webContents.send('win:isFullScreen', false))
+  mainWindow.on('leave-full-screen', () => {
+    mainWindow?.webContents.send('win:isFullScreen', false)
+    if (process.platform === 'darwin') {
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFullScreen()) {
+          mainWindow.setWindowButtonVisibility(windowControlsVisible)
+        }
+      }, 0)
+    }
+  })
   mainWindow.webContents.setWindowOpenHandler((details) => {
     try {
       shell.openExternal(assertHttpUrl(details.url, '外部链接'))
