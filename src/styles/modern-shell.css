@@ -612,15 +612,24 @@
 }
 
 /* Modern Reader Chrome & Panels (macOS traffic-light clearance + iOS PacilGlass 4-quadrant adaptive glass) */
-:root[data-ui-mode="modern"][data-platform="mac"] .menu-ov.is-modern:not(.is-immersive) .m-top.r-modern-top {
+:root[data-ui-mode="modern"][data-platform="mac"] .menu-ov.is-modern:not(.is-immersive):not(.layout-edge) .m-top.r-modern-top {
   margin-top: 40px;
 }
 
-/* Dark UI inner pill/button borders aligned with iOS ReaderMenuButtonSurface */
-:root[data-ui-mode="modern"][data-app-bucket="dark"] .menu-ov.is-modern .r-pill-group,
+/* Edge-to-edge toolbar extends glass seamlessly behind macOS traffic lights */
+:root[data-ui-mode="modern"][data-platform="mac"] .menu-ov.is-modern.layout-edge:not(.is-immersive) .m-top.r-modern-top {
+  margin-top: 0;
+  padding-top: 36px;
+}
+
+/* Dark UI inner button borders & hairline group separators */
 :root[data-ui-mode="modern"][data-app-bucket="dark"] .menu-ov.is-modern .r-ctrl-btn {
   background: rgba(255, 255, 255, 0.09);
   border-color: rgba(255, 255, 255, 0.14);
+}
+
+:root[data-ui-mode="modern"][data-app-bucket="dark"] .menu-ov.is-modern .r-group-sep {
+  background: rgba(255, 255, 255, 0.16);
 }
 
 /* Light UI + Light paper */
@@ -666,6 +675,23 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.22);
   backdrop-filter: blur(28px) saturate(185%) brightness(1.04);
   -webkit-backdrop-filter: blur(28px) saturate(185%) brightness(1.04);
+}
+
+/* Edge-to-edge layout strips outer side/edge borders to avoid double seams */
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader .menu-ov.is-modern.layout-edge .m-top.r-modern-top {
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+:root[data-ui-mode="modern"] .reader-root.is-modern-reader .menu-ov.is-modern.layout-edge .m-bottom-dock {
+  border-bottom: 0;
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.12);
 }
 
 /* Selection Menu & Bookmark Toast 4-quadrant adaptive glass + clearance */
