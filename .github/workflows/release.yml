@@ -54,7 +54,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-15
+            runner: macos-latest
             build_script: electron:build:release:mac:arm64
           - arch: x64
             runner: macos-15-intel
