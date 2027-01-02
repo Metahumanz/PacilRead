@@ -386,6 +386,40 @@ async function flushRemoteReadingStatsMerge(): Promise<void> {
   await persistReadingStats()
 }
 
+async function updateReadingStatRow(
+  key: { date: string; sourceDeviceId: string; bookIdentity: string },
+  patch: { durationSeconds: number; charCount: number },
+): Promise<boolean> {
+  const idx = readingStats.value.findIndex(
+    r => r.sourceDeviceId === key.sourceDeviceId
+      && r.date === key.date
+      && r.bookIdentity === key.bookIdentity,
+  )
+  if (idx === -1) return false
+  readingStats.value[idx] = {
+    ...readingStats.value[idx],
+    durationSeconds: Math.max(0, Math.round(patch.durationSeconds)),
+    charCount: Math.max(0, Math.round(patch.charCount)),
+    updatedAt: Date.now(),
+  }
+  await persistReadingStats()
+  return true
+}
+
+async function deleteReadingStatRow(
+  key: { date: string; sourceDeviceId: string; bookIdentity: string },
+): Promise<boolean> {
+  const before = readingStats.value.length
+  readingStats.value = readingStats.value.filter(
+    r => !(r.sourceDeviceId === key.sourceDeviceId
+      && r.date === key.date
+      && r.bookIdentity === key.bookIdentity),
+  )
+  if (readingStats.value.length === before) return false
+  await persistReadingStats()
+  return true
+}
+
 async function clearReadingStats(): Promise<void> {
   readingStats.value = []
   await persistReadingStats()
@@ -520,6 +554,8 @@ export function useDataStore() {
     upsertReadingStatRow,
     mergeRemoteReadingStatRow,
     flushRemoteReadingStatsMerge,
+    updateReadingStatRow,
+    deleteReadingStatRow,
     clearReadingStats,
 
     // Settings

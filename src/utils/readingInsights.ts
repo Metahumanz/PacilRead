@@ -74,6 +74,29 @@ export type WeeklyReportRangeMode = 'calendarWeek' | 'last7Days'
 export type MonthlyReportRangeMode = 'calendarMonth' | 'last30Days'
 export type YearlyReportRangeMode = 'calendarYear' | 'last365Days'
 
+export type ReportTemplateStyle = 'magazine' | 'wrapped' | 'paper'
+export type ReportColorTheme = 'light' | 'dark'
+
+export interface ReadingHabitWeekdayItem {
+  weekday: number
+  label: string
+  totalSeconds: number
+  ratio: number
+}
+
+export interface ReadingHabitInsights {
+  activeDays: number
+  totalDays: number
+  activeRatePercent: number
+  activeDayAvgSeconds: number
+  periodDayAvgSeconds: number
+  peakDay: ReadingCalendarDay | null
+  weekdayDistribution: ReadingHabitWeekdayItem[]
+  favoriteWeekdayLabel: string
+  previousRangeSeconds: number
+  deltaPercent: number | null
+}
+
 export interface ReadingReportRange {
   period: ReadingReportPeriod
   weekMode: WeeklyReportRangeMode | null
@@ -583,10 +606,17 @@ export function buildReadingReportRange(
     monthMode?: MonthlyReportRangeMode
     yearMode?: YearlyReportRangeMode
     now?: Date
+    anchorDate?: string
+    today?: Date
   } = {},
 ): ReadingReportRange {
-  const now = options.now ?? new Date()
-  const endDate = toDateString(now)
+  const today = options.today ?? options.now ?? new Date()
+  const todayStr = toDateString(today)
+  const rawAnchor = options.anchorDate && /^\d{4}-\d{2}-\d{2}$/.test(options.anchorDate)
+    ? (options.anchorDate > todayStr ? todayStr : options.anchorDate)
+    : todayStr
+  const now = parseDate(rawAnchor)
+  const endDate = rawAnchor
 
   if (period === 'day') {
     return {
@@ -604,41 +634,71 @@ export function buildReadingReportRange(
 
   if (period === 'week') {
     const weekMode = options.weekMode ?? 'calendarWeek'
-    const startDate = weekMode === 'last7Days'
-      ? toDateString(addDays(parseDate(endDate), -6))
-      : toDateString(startOfCalendarWeek(now))
-    const modeTitle = weekMode === 'last7Days' ? '过去七天阅读周报' : '本周阅读周报'
-    const modeLabel = weekMode === 'last7Days' ? '过去七天周报' : '自然周周报'
+    if (weekMode === 'last7Days') {
+      const startDate = toDateString(addDays(parseDate(endDate), -6))
+      return {
+        period,
+        weekMode,
+        monthMode: null,
+        yearMode: null,
+        startDate,
+        endDate,
+        title: endDate === todayStr ? '过去七天阅读周报' : `${startDate} 至 ${endDate} 阅读周报`,
+        rangeTitle: `${startDate} 至 ${endDate}`,
+        fileLabel: `${startDate}_${endDate}-过去七天周报`,
+      }
+    }
+    const startDt = startOfCalendarWeek(now)
+    const startDate = toDateString(startDt)
+    const fullEndDt = addDays(startDt, 6)
+    const fullEndStr = toDateString(fullEndDt)
+    const effectiveEnd = fullEndStr > todayStr ? todayStr : fullEndStr
+    const isCurrentWeek = startDate === toDateString(startOfCalendarWeek(today))
     return {
       period,
       weekMode,
       monthMode: null,
       yearMode: null,
       startDate,
-      endDate,
-      title: modeTitle,
-      rangeTitle: `${startDate} 至 ${endDate}`,
-      fileLabel: `${startDate}_${endDate}-${modeLabel}`,
+      endDate: effectiveEnd,
+      title: isCurrentWeek ? '本周阅读周报' : `${startDate} 周阅读周报`,
+      rangeTitle: `${startDate} 至 ${effectiveEnd}`,
+      fileLabel: `${startDate}_${effectiveEnd}-自然周周报`,
     }
   }
 
   if (period === 'month') {
     const monthMode = options.monthMode ?? 'calendarMonth'
-    const startDate = monthMode === 'last30Days'
-      ? toDateString(addDays(parseDate(endDate), -29))
-      : toDateString(startOfMonth(now))
-    const modeTitle = monthMode === 'last30Days' ? '过去30天阅读月报' : '自然月阅读月报'
-    const modeLabel = monthMode === 'last30Days' ? '过去30天月报' : '自然月月报'
+    if (monthMode === 'last30Days') {
+      const startDate = toDateString(addDays(parseDate(endDate), -29))
+      return {
+        period,
+        weekMode: null,
+        monthMode,
+        yearMode: null,
+        startDate,
+        endDate,
+        title: endDate === todayStr ? '过去30天阅读月报' : `${startDate} 至 ${endDate} 阅读月报`,
+        rangeTitle: `${startDate} 至 ${endDate}`,
+        fileLabel: `${startDate}_${endDate}-过去30天月报`,
+      }
+    }
+    const startDt = startOfMonth(now)
+    const startDate = toDateString(startDt)
+    const lastDayDt = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+    const lastDayStr = toDateString(lastDayDt)
+    const effectiveEnd = lastDayStr > todayStr ? todayStr : lastDayStr
+    const isCurrentMonth = now.getFullYear() === today.getFullYear() && now.getMonth() === today.getMonth()
     return {
       period,
       weekMode: null,
       monthMode,
       yearMode: null,
       startDate,
-      endDate,
-      title: modeTitle,
-      rangeTitle: `${startDate} 至 ${endDate}`,
-      fileLabel: `${startDate}_${endDate}-${modeLabel}`,
+      endDate: effectiveEnd,
+      title: isCurrentMonth ? '自然月阅读月报' : `${now.getFullYear()}年${now.getMonth() + 1}月阅读月报`,
+      rangeTitle: `${startDate} 至 ${effectiveEnd}`,
+      fileLabel: `${startDate}_${effectiveEnd}-自然月月报`,
     }
   }
 
@@ -653,23 +713,154 @@ export function buildReadingReportRange(
       yearMode,
       startDate,
       endDate,
-      title: '过去365天阅读年报',
+      title: endDate === todayStr ? '过去365天阅读年报' : `${startDate} 至 ${endDate} 阅读年报`,
       rangeTitle: `${startDate} 至 ${endDate}`,
       fileLabel: `${startDate}_${endDate}-过去365天年报`,
     }
   }
 
+  const yearEndStr = endOfYear(year)
+  const effectiveEnd = yearEndStr > todayStr ? todayStr : yearEndStr
   return {
     period,
     weekMode: null,
     monthMode: null,
     yearMode,
     startDate: startOfYear(year),
-    endDate,
+    endDate: effectiveEnd,
     title: `${year} 阅读年报`,
-    rangeTitle: `${startOfYear(year)} 至 ${endDate}`,
+    rangeTitle: `${startOfYear(year)} 至 ${effectiveEnd}`,
     fileLabel: `${year}-年报`,
   }
+}
+
+export function shiftReadingAnchorDate(
+  period: ReadingReportPeriod,
+  anchorDate: string | undefined,
+  delta: number,
+  modes: {
+    weekMode?: WeeklyReportRangeMode
+    monthMode?: MonthlyReportRangeMode
+    yearMode?: YearlyReportRangeMode
+  } = {},
+  today = new Date(),
+): string {
+  const todayStr = toDateString(today)
+  const baseStr = anchorDate && /^\d{4}-\d{2}-\d{2}$/.test(anchorDate) ? anchorDate : todayStr
+  const base = parseDate(baseStr)
+  let next: Date
+
+  if (period === 'day') {
+    next = addDays(base, delta)
+  } else if (period === 'week') {
+    next = addDays(base, delta * 7)
+  } else if (period === 'month') {
+    if (modes.monthMode === 'last30Days') {
+      next = addDays(base, delta * 30)
+    } else {
+      next = new Date(base.getFullYear(), base.getMonth() + delta, 1)
+    }
+  } else {
+    if (modes.yearMode === 'last365Days') {
+      next = addDays(base, delta * 365)
+    } else {
+      next = new Date(base.getFullYear() + delta, 0, 1)
+    }
+  }
+
+  const nextStr = toDateString(next)
+  return nextStr > todayStr ? todayStr : nextStr
+}
+
+export function isAtLatestReadingPeriod(
+  period: ReadingReportPeriod,
+  anchorDate: string | undefined,
+  modes: {
+    weekMode?: WeeklyReportRangeMode
+    monthMode?: MonthlyReportRangeMode
+    yearMode?: YearlyReportRangeMode
+  } = {},
+  today = new Date(),
+): boolean {
+  const current = buildReadingReportRange(period, { ...modes, today })
+  const target = buildReadingReportRange(period, { ...modes, anchorDate, today })
+  return target.startDate >= current.startDate && target.endDate >= current.endDate
+}
+
+export function buildReadingHabitInsights(
+  rows: ReadingStatsInsightRow[],
+  range: ReadingReportRange,
+  options: { bookIdentity?: string | null } = {},
+): ReadingHabitInsights {
+  const bookIdentity = options.bookIdentity || null
+  const calendar = buildReadingCalendarRange(rows, range.startDate, range.endDate, bookIdentity)
+  const daily = buildDailyBuckets(calendar, range.startDate, range.endDate)
+  const totalDays = Math.max(1, daily.length)
+  const activeList = daily.filter(d => d.durationSeconds > 0)
+  const activeDays = activeList.length
+  const totalSeconds = daily.reduce((sum, d) => sum + d.durationSeconds, 0)
+
+  let peakDay: ReadingCalendarDay | null = null
+  for (const day of activeList) {
+    if (!peakDay || day.durationSeconds > peakDay.durationSeconds) {
+      peakDay = day
+    }
+  }
+
+  const labels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+  const weekdayTotals = [0, 0, 0, 0, 0, 0, 0]
+  for (const day of daily) {
+    if (day.durationSeconds <= 0) continue
+    const jsDay = parseDate(day.date).getDay()
+    const mondayIdx = jsDay === 0 ? 6 : jsDay - 1
+    weekdayTotals[mondayIdx] += day.durationSeconds
+  }
+  const maxWeekday = Math.max(...weekdayTotals, 0)
+  let favoriteIdx = -1
+  if (maxWeekday > 0) {
+    favoriteIdx = weekdayTotals.findIndex(v => v === maxWeekday)
+  }
+  const weekdayDistribution: ReadingHabitWeekdayItem[] = labels.map((label, i) => ({
+    weekday: i,
+    label,
+    totalSeconds: weekdayTotals[i],
+    ratio: maxWeekday > 0 ? weekdayTotals[i] / maxWeekday : 0,
+  }))
+
+  // Previous equal-length window for delta comparison
+  const prevEnd = toDateString(addDays(parseDate(range.startDate), -1))
+  const prevStart = toDateString(addDays(parseDate(prevEnd), -(totalDays - 1)))
+  const prevRows = rows.filter(row => inDateRange(row, prevStart, prevEnd, bookIdentity))
+  const previousRangeSeconds = prevRows.reduce((sum, r) => sum + Number(r.durationSeconds || 0), 0)
+  const deltaPercent = previousRangeSeconds > 0
+    ? Math.round(((totalSeconds - previousRangeSeconds) / previousRangeSeconds) * 100)
+    : null
+
+  return {
+    activeDays,
+    totalDays,
+    activeRatePercent: Math.round((activeDays / totalDays) * 100),
+    activeDayAvgSeconds: activeDays > 0 ? Math.round(totalSeconds / activeDays) : 0,
+    periodDayAvgSeconds: Math.round(totalSeconds / totalDays),
+    peakDay,
+    weekdayDistribution,
+    favoriteWeekdayLabel: favoriteIdx >= 0 ? labels[favoriteIdx] : '',
+    previousRangeSeconds,
+    deltaPercent,
+  }
+}
+
+export function buildReadingCalendarRecentDays(
+  rows: ReadingStatsInsightRow[],
+  options: { endDate?: string; days?: number; bookIdentity?: string | null } = {},
+): ReadingCalendarDay[] {
+  const daysCount = Math.max(1, options.days ?? 90)
+  const endDate = options.endDate && /^\d{4}-\d{2}-\d{2}$/.test(options.endDate)
+    ? options.endDate
+    : todayString()
+  const startDate = toDateString(addDays(parseDate(endDate), -(daysCount - 1)))
+  const raw = buildReadingCalendarRange(rows, startDate, endDate, options.bookIdentity)
+  return buildDailyBuckets(raw, startDate, endDate)
 }
 
 function inDateRange(row: ReadingStatsInsightRow, start: string, end: string, bookIdentity?: string | null): boolean {
@@ -1124,118 +1315,357 @@ export function buildReadingPeriodReportInsight(report: ReadingPeriodReport): st
   return `这一年你读了 ${report.readingDays} 天，累计 ${durationText}、${charsText}；${topBookText}，${tasteText}。`
 }
 
-export function buildReadingPeriodReportHtml(report: ReadingPeriodReport): string {
-  const topBooks = report.topBooks.map(book => (
-    `<li><strong>${escapeHtml(book.title)}</strong><span>${escapeHtml(book.author)} · ${formatHours(book.totalSeconds)} 小时 · ${escapeHtml(formatCompactNumber(book.charCount))} 字</span></li>`
-  )).join('')
-  const daily = report.daily.map(day => (
-    `<div><span>${escapeHtml(day.date)}</span><strong>${formatHours(day.durationSeconds)}h</strong><em>${escapeHtml(formatCompactNumber(day.charCount))} 字</em></div>`
-  )).join('')
-  const months = report.monthly.map(month => (
-    `<div><span>${escapeHtml(month.month)}</span><strong>${formatHours(month.totalSeconds)}h</strong><em>${escapeHtml(formatCompactNumber(month.charCount))} 字</em></div>`
-  )).join('')
-  const timelineTitle = report.period === 'year' ? '月度趋势' : '每日明细'
-  const timelineContent = report.period === 'year' ? months : daily
-  const activeBooksLabel = report.scope === 'book' ? '当前书籍' : '活跃书籍'
+function resolveHtmlPalette(template: ReportTemplateStyle, theme: ReportColorTheme) {
+  if (template === 'wrapped') {
+    return theme === 'dark'
+      ? {
+          bg: '#1a1e25',
+          heroBg: '#101215',
+          heroText: '#f3efe6',
+          heroMuted: 'rgba(243, 239, 230, 0.68)',
+          heroRule: 'rgba(243, 239, 230, 0.16)',
+          surface: '#1a1e25',
+          border: 'rgba(236, 234, 228, 0.16)',
+          ruleStrong: '#eceae4',
+          text: '#eceae4',
+          muted: '#989ea8',
+          accent: '#dfa243',
+          bar: 'rgba(236, 234, 228, 0.56)',
+          barTrack: 'rgba(236, 234, 228, 0.12)',
+          font: '"Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+          displayFont: '"Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+          label: '色块海报',
+        }
+      : {
+          bg: '#eeece6',
+          heroBg: '#1d3557',
+          heroText: '#f4f1ea',
+          heroMuted: 'rgba(244, 241, 234, 0.74)',
+          heroRule: 'rgba(244, 241, 234, 0.2)',
+          surface: '#eeece6',
+          border: 'rgba(23, 25, 28, 0.14)',
+          ruleStrong: '#17191c',
+          text: '#17191c',
+          muted: '#5d6065',
+          accent: '#d95d39',
+          bar: '#1d3557',
+          barTrack: 'rgba(23, 25, 28, 0.12)',
+          font: '"Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+          displayFont: '"Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+          label: '色块海报',
+        }
+  }
+  if (template === 'paper') {
+    return theme === 'dark'
+      ? {
+          bg: '#1a1612',
+          heroBg: '#1a1612',
+          heroText: '#eee5d6',
+          heroMuted: '#a29482',
+          heroRule: 'rgba(238, 229, 214, 0.24)',
+          surface: '#1a1612',
+          border: 'rgba(238, 229, 214, 0.22)',
+          ruleStrong: 'rgba(238, 229, 214, 0.34)',
+          text: '#eee5d6',
+          muted: '#a29482',
+          accent: '#c88a56',
+          bar: 'rgba(238, 229, 214, 0.52)',
+          barTrack: 'rgba(238, 229, 214, 0.12)',
+          font: '"Noto Serif SC", "Songti SC", "STZhongsong", Georgia, "Microsoft YaHei", serif',
+          displayFont: '"Noto Serif SC", "Songti SC", "STZhongsong", Georgia, "Microsoft YaHei", serif',
+          label: '图书借阅卡',
+        }
+      : {
+          bg: '#f3ece0',
+          heroBg: '#f3ece0',
+          heroText: '#292018',
+          heroMuted: '#7a6b5c',
+          heroRule: 'rgba(74, 55, 38, 0.28)',
+          surface: '#f3ece0',
+          border: 'rgba(74, 55, 38, 0.26)',
+          ruleStrong: 'rgba(74, 55, 38, 0.42)',
+          text: '#292018',
+          muted: '#7a6b5c',
+          accent: '#a63a2b',
+          bar: 'rgba(41, 32, 24, 0.56)',
+          barTrack: 'rgba(41, 32, 24, 0.12)',
+          font: '"Noto Serif SC", "Songti SC", "STZhongsong", Georgia, "Microsoft YaHei", serif',
+          displayFont: '"Noto Serif SC", "Songti SC", "STZhongsong", Georgia, "Microsoft YaHei", serif',
+          label: '图书借阅卡',
+        }
+  }
+  return theme === 'dark'
+    ? {
+        bg: '#131312',
+        heroBg: '#131312',
+        heroText: '#f0ede6',
+        heroMuted: '#949087',
+        heroRule: 'rgba(240, 237, 230, 0.15)',
+        surface: '#131312',
+        border: 'rgba(240, 237, 230, 0.15)',
+        ruleStrong: '#f0ede6',
+        text: '#f0ede6',
+        muted: '#949087',
+        accent: '#d97757',
+        bar: 'rgba(240, 237, 230, 0.48)',
+        barTrack: 'rgba(240, 237, 230, 0.12)',
+        font: '"Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+        displayFont: '"Noto Serif SC", "Songti SC", "STZhongsong", Georgia, "Microsoft YaHei", serif',
+        label: '刊物特辑',
+      }
+    : {
+        bg: '#f7f5f0',
+        heroBg: '#f7f5f0',
+        heroText: '#161615',
+        heroMuted: '#6b6860',
+        heroRule: 'rgba(22, 22, 21, 0.16)',
+        surface: '#f7f5f0',
+        border: 'rgba(22, 22, 21, 0.16)',
+        ruleStrong: '#161615',
+        text: '#161615',
+        muted: '#6b6860',
+        accent: '#b83b2a',
+        bar: 'rgba(22, 22, 21, 0.56)',
+        barTrack: 'rgba(22, 22, 21, 0.12)',
+        font: '"Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+        displayFont: '"Noto Serif SC", "Songti SC", "STZhongsong", Georgia, "Microsoft YaHei", serif',
+        label: '刊物特辑',
+      }
+}
+
+function buildInlineSvgBars(
+  items: Array<{ label: string; seconds: number }>,
+  barColor: string,
+  accent: string,
+  muted: string,
+  track: string,
+  rule: string,
+): string {
+  const maxVal = Math.max(...items.map(i => i.seconds), 0)
+  const denom = Math.max(maxVal, 1)
+  const count = Math.max(items.length, 1)
+  const viewW = 760
+  const viewH = 190
+  const plotH = 134
+  const topPad = 18
+  const baseY = topPad + plotH
+  const step = viewW / count
+  const barW = Math.max(6, Math.min(36, step * 0.6))
+  const labelStride = count > 18 ? Math.ceil(count / 7) : count > 10 ? 2 : 1
+  const grid = [0, 0.5].map((ratio) => {
+    const y = Math.round(topPad + plotH * ratio) + 0.5
+    return `<line x1="0" y1="${y}" x2="${viewW}" y2="${y}" stroke="${rule}" stroke-dasharray="3 4" />`
+  }).join('')
+  let peakAssigned = false
+  const bars = items.map((item, i) => {
+    const isPeak = maxVal > 0 && item.seconds === maxVal && !peakAssigned
+    if (isPeak) peakAssigned = true
+    const x = i * step + (step - barW) / 2
+    const h = item.seconds > 0 ? Math.max(6, Math.round((item.seconds / denom) * plotH)) : 2
+    const y = baseY - h
+    const fill = isPeak ? accent : item.seconds > 0 ? barColor : track
+    const showLabel = i % labelStride === 0 || i === count - 1
+    return `<rect x="${x.toFixed(1)}" y="${y}" width="${barW.toFixed(1)}" height="${h}" fill="${fill}" />`
+      + (showLabel ? `<text x="${(x + barW / 2).toFixed(1)}" y="${viewH - 12}" text-anchor="middle" font-size="11" font-family="ui-monospace, Consolas, monospace" fill="${muted}">${escapeHtml(item.label)}</text>` : '')
+  }).join('')
+  return `<svg viewBox="0 0 ${viewW} ${viewH}" width="100%" height="190" role="img" aria-label="阅读趋势图">${grid}${bars}<line x1="0" y1="${baseY}.5" x2="${viewW}" y2="${baseY}.5" stroke="${rule}" /></svg>`
+}
+
+function getPeriodZhHeading(period: ReadingReportPeriod, isBook: boolean): string {
+  const prefix = isBook ? '单书 · ' : ''
+  if (period === 'day') return `${prefix}每日阅读`
+  if (period === 'week') return `${prefix}阅读周记`
+  if (period === 'month') return `${prefix}阅读月志`
+  return `${prefix}年度阅读`
+}
+
+function formatHtmlPeakMeta(items: Array<{ label: string; seconds: number }>): string {
+  let peak: { label: string; seconds: number } | null = null
+  for (const item of items) {
+    if (item.seconds > 0 && (!peak || item.seconds > peak.seconds)) peak = item
+  }
+  if (!peak) return '暂无记录'
+  return `最高 ${peak.label} · ${formatHours(peak.seconds)} 小时`
+}
+
+function buildReportHtmlStyles(template: ReportTemplateStyle, p: ReturnType<typeof resolveHtmlPalette>): string {
+  const isPoster = template === 'wrapped'
+  const isPaper = template === 'paper'
+  return `
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ${p.font}; color: ${p.text}; background: ${p.bg}; line-height: 1.65; ${isPaper ? 'background-image: radial-gradient(rgba(110,86,58,0.06) 1px, transparent 1px); background-size: 18px 18px;' : ''} }
+    main { max-width: 860px; margin: 0 auto; padding: ${isPoster ? '0 0 56px' : '48px 28px 64px'}; }
+    .sheet { ${isPaper ? `border: 2px solid ${p.border}; padding: 8px;` : ''} }
+    .sheet-inner { ${isPaper ? `border: 1px solid ${p.border}; padding: 40px 44px;` : ''} }
+    .masthead { border-top: ${isPoster ? 'none' : `2px solid ${p.ruleStrong}`}; border-bottom: ${isPoster ? 'none' : `1px solid ${p.border}`}; padding: ${isPoster ? '0' : '10px 0'}; display: flex; justify-content: space-between; font-size: 12px; letter-spacing: 0.14em; color: ${p.muted}; margin-bottom: ${isPoster ? '16px' : '24px'}; }
+    .hero { ${isPoster ? `background: ${p.heroBg}; color: ${p.heroText}; padding: 44px 40px 36px; margin-bottom: 32px;` : `padding-bottom: 24px; border-bottom: 1px solid ${p.border}; margin-bottom: 28px;`} }
+    .eyebrow { font-size: 12px; letter-spacing: 0.14em; color: ${isPoster ? p.accent : p.muted}; font-weight: 600; }
+    h1 { font-family: ${p.displayFont}; font-size: clamp(28px, 4.6vw, 44px); margin: 12px 0 8px; line-height: 1.2; letter-spacing: -0.01em; }
+    .range { font-family: ui-monospace, Consolas, monospace; color: ${isPoster ? p.heroMuted : p.muted}; font-size: 13px; }
+    .insight { margin: 20px 0 0; font-family: ${p.displayFont}; font-size: 16.5px; line-height: 1.7; color: ${isPoster ? p.heroMuted : p.text}; max-width: 68ch; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); ${isPaper ? `border-top: 1px solid ${p.border}; border-left: 1px solid ${p.border};` : `border-bottom: 1px solid ${p.border}; padding-bottom: 24px;`} margin: ${isPoster ? '0 40px 32px' : '0 0 28px'}; gap: ${isPaper ? '0' : '20px'}; }
+    .kpi { ${isPaper ? `border-right: 1px solid ${p.border}; border-bottom: 1px solid ${p.border}; padding: 16px 18px;` : ''} }
+    .klabel { font-size: 12px; color: ${p.muted}; letter-spacing: 0.06em; }
+    .value { font-family: ${p.displayFont}; font-size: 28px; font-weight: 700; margin-top: 6px; color: ${p.text}; font-variant-numeric: tabular-nums; }
+    .section { margin: ${isPoster ? '0 40px 32px' : '0 0 32px'}; }
+    .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+    h2 { font-family: ${p.displayFont}; font-size: 18px; margin: 0; font-weight: 700; }
+    .sec-meta { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: ${p.muted}; }
+    ol { list-style: none; padding: 0; margin: 0; border-top: 1px solid ${p.border}; }
+    li { display: flex; gap: 16px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid ${p.border}; }
+    .rank { font-family: ui-monospace, Consolas, monospace; font-size: 13px; font-weight: 600; color: ${p.accent}; min-width: 28px; padding-top: 3px; }
+    .bmeta { flex: 1; min-width: 0; }
+    .btop { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+    .bmeta strong { font-family: ${p.displayFont}; font-size: 16px; }
+    .btime { font-family: ui-monospace, Consolas, monospace; font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .bmeta small { display: block; color: ${p.muted}; font-size: 12.5px; margin-top: 3px; }
+    .bbar { margin-top: 8px; height: 2px; background: ${p.barTrack}; }
+    .bbar i { display: block; height: 100%; background: ${p.accent}; }
+    .index-line { margin-top: 16px; font-size: 13px; color: ${p.muted}; }
+    .index-line span { color: ${p.accent}; font-weight: 600; margin-right: 8px; }
+    footer { ${isPoster ? 'margin: 24px 40px 0;' : 'margin-top: 28px;'} border-top: 1px solid ${p.ruleStrong}; padding-top: 14px; display: flex; justify-content: space-between; font-size: 12.5px; color: ${p.muted}; }
+    footer strong { color: ${p.text}; font-family: ${p.displayFont}; }
+    @media (max-width: 640px) { .sheet-inner { padding: 24px 20px; } .hero { padding: 32px 20px 26px; } .kpi-grid, .section { margin-left: 20px; margin-right: 20px; } footer { margin-left: 20px; margin-right: 20px; } }
+  `
+}
+
+export function buildReadingPeriodReportHtml(
+  report: ReadingPeriodReport,
+  options: { template?: ReportTemplateStyle; theme?: ReportColorTheme } = {},
+): string {
+  const template = options.template ?? 'magazine'
+  const theme = options.theme ?? 'light'
+  const p = resolveHtmlPalette(template, theme)
+  const topBooks = report.topBooks.map((book, idx) => {
+    const pct = report.totalSeconds > 0 ? Math.max(4, Math.round((book.totalSeconds / report.totalSeconds) * 100)) : 0
+    return `<li><span class="rank">${String(idx + 1).padStart(2, '0')}</span><div class="bmeta"><div class="btop"><strong>${escapeHtml(book.title)}</strong><span class="btime">${formatHours(book.totalSeconds)} 小时</span></div><small>${escapeHtml(book.author)} · ${escapeHtml(formatCompactNumber(book.charCount))} 字</small>${template === 'magazine' ? `<div class="bbar"><i style="width:${pct}%"></i></div>` : ''}</div></li>`
+  }).join('')
+  const chartItems = report.period === 'year'
+    ? report.monthly.map(m => ({ label: `${Number(m.month.slice(5))}月`, seconds: m.totalSeconds }))
+    : (report.rhythmDaily.length > 0 ? report.rhythmDaily : report.daily).map(d => ({ label: d.date.slice(5), seconds: d.durationSeconds }))
+  const timelineTitle = report.period === 'year' ? '月度阅读分布' : report.period === 'day' ? '近七日阅读时长' : '每日阅读分布'
+  const activeBooksLabel = report.scope === 'book' ? '当前书籍' : '涉猎书籍'
   const activeBooksValue = report.scope === 'book' ? (report.bookTitle || '未命名书籍') : `${report.activeBooks} 本`
   const title = report.scope === 'book' && report.bookTitle
     ? `${report.title} · ${report.bookTitle}`
     : report.title
+  const indexText = [...report.topTags.slice(0, 3), ...report.topSeries.slice(0, 2)].map(t => t.name).join(' / ')
+  const svgChart = buildInlineSvgBars(chartItems, p.bar, p.accent, p.muted, p.barTrack, p.border)
+  const periodHeading = getPeriodZhHeading(report.period, report.scope === 'book')
+  const dateDisplay = report.rangeTitle.replace(/-/g, '.').replace(' 至 ', ' — ')
 
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PacilRead ${escapeHtml(title)}</title>
-  <style>
-    body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #162033; background: #f5f7f2; }
-    main { max-width: 900px; margin: 0 auto; padding: 48px 28px; }
-    h1 { font-size: 36px; margin: 0 0 8px; }
-    h2 { margin-top: 0; }
-    p { color: #506052; line-height: 1.7; }
-    .range { color: #667085; font-size: 14px; margin-bottom: 22px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin: 28px 0; }
-    .card { background: white; border: 1px solid #dfe7d8; border-radius: 8px; padding: 18px; box-shadow: 0 12px 32px rgba(30, 41, 59, 0.06); }
-    .value { font-size: 26px; font-weight: 800; margin-top: 8px; color: #1f3a2d; }
-    ol { padding-left: 22px; }
-    li { margin: 12px 0; }
-    li span { display: block; color: #667085; margin-top: 2px; }
-    .timeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
-    .timeline div { background: white; border: 1px solid #dfe7d8; border-radius: 8px; padding: 10px; }
-    .timeline span, .timeline em { display:block; color:#667085; font-size:12px; font-style: normal; }
-    .timeline strong { display:block; margin: 4px 0 2px; }
-  </style>
+  <style>${buildReportHtmlStyles(template, p)}</style>
 </head>
 <body>
   <main>
-    <h1>${escapeHtml(title)}</h1>
-    <div class="range">${escapeHtml(report.rangeTitle)}</div>
-    <p>${escapeHtml(buildReadingPeriodReportInsight(report))}</p>
-    <section class="grid">
-      <div class="card"><span>阅读时长</span><div class="value">${formatHours(report.totalSeconds)}h</div></div>
-      <div class="card"><span>阅读字数</span><div class="value">${escapeHtml(formatCompactNumber(report.totalChars))}</div></div>
-      <div class="card"><span>阅读天数</span><div class="value">${report.readingDays} 天</div></div>
-      <div class="card"><span>${escapeHtml(activeBooksLabel)}</span><div class="value">${escapeHtml(activeBooksValue)}</div></div>
-    </section>
-    <section class="card">
-      <h2>${report.scope === 'book' ? '本书摘要' : 'Top 书籍'}</h2>
-      <ol>${topBooks || '<li>暂无阅读记录</li>'}</ol>
-    </section>
-    <section class="card">
-      <h2>${timelineTitle}</h2>
-      <div class="timeline">${timelineContent}</div>
-    </section>
+    <div class="sheet"><div class="sheet-inner">
+      <header class="hero">
+        <div class="masthead">
+          <span>${escapeHtml(periodHeading)}</span>
+          <span>${escapeHtml(p.label)}</span>
+        </div>
+        <h1>${escapeHtml(title)}</h1>
+        <div class="range">${escapeHtml(dateDisplay)}</div>
+        <p class="insight">${escapeHtml(buildReadingPeriodReportInsight(report))}</p>
+      </header>
+      <section class="kpi-grid">
+        <div class="kpi"><span class="klabel">累计时长</span><div class="value">${formatHours(report.totalSeconds)} 小时</div></div>
+        <div class="kpi"><span class="klabel">累计字数</span><div class="value">${escapeHtml(formatCompactNumber(report.totalChars))}</div></div>
+        <div class="kpi"><span class="klabel">阅读天数</span><div class="value">${report.readingDays} 天</div></div>
+        <div class="kpi"><span class="klabel">${escapeHtml(activeBooksLabel)}</span><div class="value">${escapeHtml(activeBooksValue)}</div></div>
+      </section>
+      <section class="section">
+        <div class="sec-head">
+          <h2>${escapeHtml(timelineTitle)}</h2>
+          <span class="sec-meta">${escapeHtml(formatHtmlPeakMeta(chartItems))}</span>
+        </div>
+        ${svgChart}
+      </section>
+      <section class="section">
+        <div class="sec-head">
+          <h2>${report.scope === 'book' ? '本书记录' : '常读书目'}</h2>
+          <span class="sec-meta">${report.topBooks.length > 0 ? `前 ${report.topBooks.length} 本` : ''}</span>
+        </div>
+        <ol>${topBooks || '<li><small>该周期暂无阅读记录</small></li>'}</ol>
+        ${indexText ? `<div class="index-line"><span>索引</span>${escapeHtml(indexText)}</div>` : ''}
+      </section>
+      <footer>
+        <strong>PacilRead</strong>
+        <span>${escapeHtml(report.endDate.replace(/-/g, '.'))}</span>
+      </footer>
+    </div></div>
   </main>
 </body>
 </html>`
 }
 
-export function buildAnnualReportHtml(report: AnnualReadingReport): string {
-  const topBooks = report.topBooks.map(book => (
-    `<li><strong>${escapeHtml(book.title)}</strong><span>${escapeHtml(book.author)} · ${formatHours(book.totalSeconds)} 小时</span></li>`
-  )).join('')
-  const months = report.monthly.map(month => (
-    `<div><span>${escapeHtml(month.month)}</span><strong>${formatHours(month.totalSeconds)}h</strong></div>`
-  )).join('')
+export function buildAnnualReportHtml(
+  report: AnnualReadingReport,
+  options: { template?: ReportTemplateStyle; theme?: ReportColorTheme } = {},
+): string {
+  const template = options.template ?? 'magazine'
+  const theme = options.theme ?? 'light'
+  const p = resolveHtmlPalette(template, theme)
+  const topBooks = report.topBooks.map((book, idx) => {
+    const pct = report.totalSeconds > 0 ? Math.max(4, Math.round((book.totalSeconds / report.totalSeconds) * 100)) : 0
+    return `<li><span class="rank">${String(idx + 1).padStart(2, '0')}</span><div class="bmeta"><div class="btop"><strong>${escapeHtml(book.title)}</strong><span class="btime">${formatHours(book.totalSeconds)} 小时</span></div><small>${escapeHtml(book.author)} · ${escapeHtml(formatCompactNumber(book.charCount))} 字</small>${template === 'magazine' ? `<div class="bbar"><i style="width:${pct}%"></i></div>` : ''}</div></li>`
+  }).join('')
+  const chartItems = report.monthly.map(m => ({ label: `${Number(m.month.slice(5))}月`, seconds: m.totalSeconds }))
+  const svgChart = buildInlineSvgBars(chartItems, p.bar, p.accent, p.muted, p.barTrack, p.border)
+  const indexText = [...report.topTags.slice(0, 3), ...report.topSeries.slice(0, 2)].map(t => t.name).join(' / ')
 
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PacilRead ${report.year} 年度报告</title>
-  <style>
-    body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #162033; background: #f4f7f2; }
-    main { max-width: 880px; margin: 0 auto; padding: 48px 28px; }
-    h1 { font-size: 36px; margin: 0 0 8px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin: 28px 0; }
-    .card { background: white; border: 1px solid #dfe7d8; border-radius: 8px; padding: 18px; }
-    .value { font-size: 26px; font-weight: 800; margin-top: 8px; }
-    ol { padding-left: 22px; }
-    li { margin: 12px 0; }
-    li span { display: block; color: #667085; margin-top: 2px; }
-    .months { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
-    .months div { background: white; border: 1px solid #dfe7d8; border-radius: 8px; padding: 10px; }
-    .months span { display:block; color:#667085; font-size:12px; }
-  </style>
+  <style>${buildReportHtmlStyles(template, p)}</style>
 </head>
 <body>
   <main>
-    <h1>PacilRead ${report.year} 年度报告</h1>
-    <p>${escapeHtml(buildAnnualReportInsight(report))}</p>
-    <section class="grid">
-      <div class="card"><span>阅读时长</span><div class="value">${formatHours(report.totalSeconds)}h</div></div>
-      <div class="card"><span>阅读天数</span><div class="value">${report.readingDays}</div></div>
-      <div class="card"><span>最长连续</span><div class="value">${report.longestStreak} 天</div></div>
-      <div class="card"><span>读完书籍</span><div class="value">${report.finishedBooks}</div></div>
-    </section>
-    <section class="card">
-      <h2>年度 Top 书籍</h2>
-      <ol>${topBooks || '<li>暂无阅读记录</li>'}</ol>
-    </section>
-    <section class="card">
-      <h2>月度趋势</h2>
-      <div class="months">${months}</div>
-    </section>
+    <div class="sheet"><div class="sheet-inner">
+      <header class="hero">
+        <div class="masthead">
+          <span>${report.scope === 'book' ? '单书 · 年度阅读' : '年度阅读'}</span>
+          <span>${escapeHtml(p.label)}</span>
+        </div>
+        <h1>PacilRead ${report.year} 年度报告</h1>
+        <div class="range">${report.year}.01.01 — ${report.year}.12.31</div>
+        <p class="insight">${escapeHtml(buildAnnualReportInsight(report))}</p>
+      </header>
+      <section class="kpi-grid">
+        <div class="kpi"><span class="klabel">累计时长</span><div class="value">${formatHours(report.totalSeconds)} 小时</div></div>
+        <div class="kpi"><span class="klabel">阅读天数</span><div class="value">${report.readingDays} 天</div></div>
+        <div class="kpi"><span class="klabel">最长连续</span><div class="value">${report.longestStreak} 天</div></div>
+        <div class="kpi"><span class="klabel">读完书籍</span><div class="value">${report.finishedBooks} 本</div></div>
+      </section>
+      <section class="section">
+        <div class="sec-head">
+          <h2>月度阅读分布</h2>
+          <span class="sec-meta">${escapeHtml(formatHtmlPeakMeta(chartItems))}</span>
+        </div>
+        ${svgChart}
+      </section>
+      <section class="section">
+        <div class="sec-head">
+          <h2>常读书目</h2>
+          <span class="sec-meta">${report.topBooks.length > 0 ? `前 ${report.topBooks.length} 本` : ''}</span>
+        </div>
+        <ol>${topBooks || '<li><small>该年度暂无阅读记录</small></li>'}</ol>
+        ${indexText ? `<div class="index-line"><span>索引</span>${escapeHtml(indexText)}</div>` : ''}
+      </section>
+      <footer>
+        <strong>PacilRead</strong>
+        <span>${report.year}.12.31</span>
+      </footer>
+    </div></div>
   </main>
 </body>
 </html>`
